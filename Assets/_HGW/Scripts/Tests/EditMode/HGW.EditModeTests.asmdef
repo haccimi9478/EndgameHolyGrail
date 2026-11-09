@@ -1,0 +1,14 @@
+{
+  "name": "HGW.EditModeTests",
+  "rootNamespace": "HGW.Tests",
+  "references": [
+    "HGW.Runtime"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "autoReferenced": false
+}

@@ -1,0 +1,14 @@
+{
+  "events": [
+    {
+      "id": "chapel_gate",
+      "dayMin": 1,
+      "difficulty": 7,
+      "slots": [
+        { "id": "actor", "types": ["Character"], "requiredTags": ["Role.Master"] }
+      ],
+      "success": "chapel_open",
+      "fallback": "chapel_exposed"
+    }
+  ]
+}

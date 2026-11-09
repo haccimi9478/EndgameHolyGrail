@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ab714aff027f18f409f2151059e490a6, type: 3}
+  m_Name: Event_ChapelGate
+  m_EditorClassIdentifier: HGW.Runtime::HGW.Events.EventDefinition
+  id: chapel_gate
+  displayName: "\u793C\u62DC\u5802\u7ED3\u754C"
+  dayMin: 1
+  difficulty: 7
+  successFlag: chapel_open
+  fallbackFlag: chapel_exposed
+  description: "\u793C\u62DC\u5802\u5916\u7ED3\u8D77\u4E03\u5C42\u9B54\u672F\u5C4F\u969C\u3002\u536B\u5175\u5DF2\u7ECF\u6CE8\u610F\u5230\u4F60\uFF0C\u5FC5\u987B\u9009\u62E9\u4E00\u5F20\u5361\u724C\u5904\u7406\u7ED3\u754C\u3002"
+  checkStat: magic
+  mapLocation: "\u5723\u5802\u533A"
+  mapPosition: {x: 0.22, y: 0.64}
+  slots:
+  - slotId: barrier
+    allowedTypes: 0000000001000000
+    requiredTags:
+    - Magic.Barrier

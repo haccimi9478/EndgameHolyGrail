@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ab714aff027f18f409f2151059e490a6, type: 3}
+  m_Name: Event_GrailVigil
+  m_EditorClassIdentifier: HGW.Runtime::HGW.Events.EventDefinition
+  id: grail_vigil
+  displayName: "\u5723\u676F\u5B88\u591C"
+  dayMin: 3
+  difficulty: 8
+  successFlag: grail_sealed
+  fallbackFlag: grail_taken
+  description: "\u5723\u676F\u5F00\u59CB\u56DE\u5E94\u613F\u671B\u3002\u4ECA\u591C\u7684\u6BCF\u4E00\u6B21\u4FDD\u7559\u4E0E\u653E\u5F03\uFF0C\u90FD\u4F1A\u51B3\u5B9A\u4E0B\u4E00\u8F6E\u662F\u5426\u4ECD\u7136\u5B58\u5728\u3002"
+  checkStat: magic
+  mapLocation: "\u5927\u5723\u5802"
+  mapPosition: {x: 0.79, y: 0.68}
+  slots:
+  - slotId: barrier
+    allowedTypes: 0000000001000000
+    requiredTags:
+    - Magic.Barrier

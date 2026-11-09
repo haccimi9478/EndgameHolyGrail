@@ -1,0 +1,13 @@
+{
+  "cards": [
+    {
+      "id": "master_apprentice",
+      "version": 1,
+      "type": "Character",
+      "tags": ["Role.Master", "Magic.Barrier"],
+      "cost": { "masterActionPoints": 1, "mana": 1 },
+      "modifiers": { "magic": 8 },
+      "localizationKey": "card.master_apprentice"
+    }
+  ]
+}

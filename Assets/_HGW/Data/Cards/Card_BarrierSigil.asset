@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8e6b2e99b3385a242ac681280f3ce870, type: 3}
+  m_Name: Card_BarrierSigil
+  m_EditorClassIdentifier: HGW.Runtime::HGW.Cards.CardDefinition
+  id: barrier_sigil
+  version: 1
+  displayName: "\u7834\u754C\u7B26"
+  type: 1
+  tags:
+  - Magic.Barrier
+  - Role.Master
+  masterActionPointCost: 0
+  servantActionPointCost: 0
+  manaCost: 2
+  modifiers:
+  - Stat: magic
+    Value: 4
+  - Stat: insight
+    Value: 0

@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ab714aff027f18f409f2151059e490a6, type: 3}
+  m_Name: Event_ClockTowerGirl
+  m_EditorClassIdentifier: HGW.Runtime::HGW.Events.EventDefinition
+  id: clock_tower_girl
+  displayName: "\u949F\u697C\u5C11\u5973"
+  dayMin: 2
+  difficulty: 6
+  successFlag: clock_truth
+  fallbackFlag: clock_erased
+  description: "\u5C11\u5973\u58F0\u79F0\u81EA\u5DF1\u8BB0\u5F97\u4E0A\u4E00\u8F6E\u3002\u4F60\u8981\u4ECE\u5979\u7834\u788E\u7684\u8BB0\u5FC6\u4E2D\u627E\u51FA\u80FD\u5E26\u5F80\u7EC8\u5C40\u7684\u771F\u76F8\u3002"
+  checkStat: insight
+  mapLocation: "\u949F\u697C\u533A"
+  mapPosition: {x: 0.5, y: 0.47}
+  slots:
+  - slotId: investigation
+    allowedTypes: 0000000003000000
+    requiredTags:
+    - Investigate

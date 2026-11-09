@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7828cf4e57fc3b047b87ca87032eb380, type: 3}
+  m_Name: Campaign
+  m_EditorClassIdentifier: HGW.Runtime::HGW.Story.CampaignDefinition
+  title: "\u7EC8\u7109\u5723\u676F\u6218\u4E89\u30FB\u4E09\u65E5\u5782\u76F4\u5207\u7247"
+  closingDay: 3
+  startingCards:
+  - {fileID: 11400000, guid: 10fccc47bb7d52441938f9a7a199643d, type: 2}
+  - {fileID: 11400000, guid: 30160f8fc609e454eb53ca9a7d8029b2, type: 2}
+  - {fileID: 11400000, guid: 87b820274731b584b8ad2a79c40e7898, type: 2}
+  - {fileID: 11400000, guid: 1edc5d7c79232764c9911a650265e652, type: 2}
+  eventSequence:
+  - {fileID: 11400000, guid: 79bef845666770a42a99e92928e563bd, type: 2}
+  - {fileID: 11400000, guid: 1c0759482bd107b43ab61123e70f9458, type: 2}
+  - {fileID: 11400000, guid: 358e1f25d2a65e24787ee3624a70e27e, type: 2}

@@ -1,0 +1,12 @@
+{
+  "name": "HGW.Editor",
+  "rootNamespace": "HGW.Editor",
+  "references": [
+    "HGW.Runtime",
+    "MCPForUnity.Editor"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "autoReferenced": true
+}

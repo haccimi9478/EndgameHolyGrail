@@ -1,0 +1,9 @@
+{
+  "name": "HGW.Runtime",
+  "rootNamespace": "HGW",
+  "references": [
+    "Unity.TextMeshPro",
+    "Unity.ugui"
+  ],
+  "autoReferenced": true
+}

@@ -1,0 +1,10 @@
+{
+  "trials": [
+    {
+      "id": "trial_knowledge",
+      "deadlineDays": 3,
+      "solutions": ["true_name_found", "ritual_hacked"],
+      "onFail": ["corruption:+10"]
+    }
+  ]
+}
