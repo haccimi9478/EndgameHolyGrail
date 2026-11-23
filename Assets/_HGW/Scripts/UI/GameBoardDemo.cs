@@ -27,6 +27,10 @@ namespace HGW.UI
         private static readonly Color MapDistrictColor = new Color(0.15f, 0.145f, 0.12f, 0.75f);
         private static readonly Color RoadColor = new Color(0.43f, 0.34f, 0.20f, 0.55f);
         private static readonly Color CompletedNodeColor = new Color(0.20f, 0.36f, 0.25f, 1f);
+        private static readonly Color WorldGroundColor = new Color(0.095f, 0.105f, 0.09f, 1f);
+        private static readonly Color WorldBuildingColor = new Color(0.22f, 0.205f, 0.17f, 1f);
+        private static readonly Color WorldLandmarkColor = new Color(0.36f, 0.29f, 0.20f, 1f);
+
 
 
         private static Font uiFont;
@@ -58,6 +62,9 @@ namespace HGW.UI
         private Image slotImage;
         private EventSlotDropView slotView;
         private RectTransform mapArea;
+        private Camera mapCamera;
+        private GameObject worldMapRoot;
+
         private GameObject interactionPromptRoot;
         private GameObject interactionContentRoot;
 
@@ -73,9 +80,11 @@ namespace HGW.UI
         private sealed class MapNodeView
         {
             public GameObject Root;
-            public Button Button;
-            public Image Background;
-            public Text Label;
+            public WorldEventMarker Marker;
+            public Renderer BeaconRenderer;
+            public Light BeaconLight;
+            public Collider Collider;
+            public TextMesh Label;
             public int EventIndex;
             public EventDefinition Definition;
         }
@@ -99,6 +108,7 @@ private EventDefinition CurrentEvent => campaign != null &&
                 campaign = DemoCampaignFactory.CreateVolatileCampaign();
             }
 
+            BuildWorldMap();
             BuildRuntimeCards();
             BuildInterface();
             BeginRun();
@@ -146,7 +156,9 @@ private void BeginRun()
             canvasObject.transform.SetParent(transform, false);
 
             var canvas = canvasObject.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = mapCamera;
+            canvas.planeDistance = 1f;
 
             var scaler = canvasObject.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -154,11 +166,10 @@ private void BeginRun()
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
             scaler.matchWidthOrHeight = 0.5f;
 
-            CreateStretchRect("Background", canvasObject.transform)
-                .gameObject.AddComponent<Image>().color = BackgroundColor;
+            CreateStretchRect("Background", canvasObject.transform);
 
             var board = CreateRect("Board", canvasObject.transform, new Vector2(1500, 860));
-            board.gameObject.AddComponent<Image>().color = BoardColor;
+            // The board is a transparent layout root; the 2.5D camera renders behind the HUD.
             var boardLayout = board.gameObject.AddComponent<VerticalLayoutGroup>();
             boardLayout.padding = new RectOffset(28, 28, 26, 26);
             boardLayout.spacing = 10;
@@ -223,43 +234,32 @@ private void BuildMainContent(Transform board)
 
 private void BuildMapPanel(Transform mainRow)
         {
-            var panel = CreatePanel("MapPanel", mainRow, 930, 450, MapColor);
-            var layout = panel.gameObject.AddComponent<VerticalLayoutGroup>();
-            layout.padding = new RectOffset(16, 16, 12, 12);
-            layout.spacing = 6;
-            layout.childAlignment = TextAnchor.UpperCenter;
-            layout.childControlWidth = true;
-            layout.childControlHeight = false;
-            layout.childForceExpandWidth = true;
-            layout.childForceExpandHeight = false;
+            var overlay = CreateRect("MapOverlay", mainRow, new Vector2(930, 450));
+            var overlayElement = overlay.gameObject.AddComponent<LayoutElement>();
+            overlayElement.preferredWidth = 930;
+            overlayElement.preferredHeight = 450;
 
-            var header = CreateLayoutRect("MapHeader", panel, 34);
-            var headerLayout = header.gameObject.AddComponent<HorizontalLayoutGroup>();
-            headerLayout.spacing = 12;
-            headerLayout.childAlignment = TextAnchor.MiddleLeft;
-            headerLayout.childControlWidth = true;
-            headerLayout.childControlHeight = false;
-            headerLayout.childForceExpandWidth = false;
+            mapHintText = CreateAnchoredText(
+                overlay,
+                string.Empty,
+                17,
+                new Vector2(0, 1),
+                new Vector2(1, 1),
+                new Vector2(0, -18),
+                new Vector2(0, 34),
+                AccentHoverColor);
+            mapHintText.fontStyle = FontStyle.Bold;
 
-            var title = CreateText(header, "灰烬城地图", 26, 34, 240, TextAnchor.MiddleLeft, TextColor);
-            title.fontStyle = FontStyle.Bold;
-            mapHintText = CreateText(
-                header, string.Empty, 17, 34, 0, TextAnchor.MiddleRight, AccentHoverColor);
-            mapHintText.gameObject.GetComponent<LayoutElement>().flexibleWidth = 1;
-
-            mapArea = CreateRect("CityMap", panel, new Vector2(0, 310));
-            var mapElement = mapArea.gameObject.AddComponent<LayoutElement>();
-            mapElement.preferredHeight = 310;
-            mapArea.gameObject.AddComponent<Image>().color = new Color(0.055f, 0.06f, 0.055f, 1f);
-
-            BuildMapDecorations();
-            for (var index = 0; index < campaign.EventSequence.Count; index++)
-            {
-                BuildMapNode(campaign.EventSequence[index], index);
-            }
-
-            historyText = CreateText(
-                panel, string.Empty, 15, 46, 0, TextAnchor.MiddleLeft, MutedTextColor);
+            historyText = CreateAnchoredText(
+                overlay,
+                string.Empty,
+                15,
+                new Vector2(0, 0),
+                new Vector2(1, 0),
+                new Vector2(0, 30),
+                new Vector2(0, 46),
+                TextColor);
+            historyText.alignment = TextAnchor.MiddleLeft;
         }
 
 private void BuildInteractionPanel(Transform mainRow)
@@ -413,95 +413,223 @@ private void BuildInteractionPanel(Transform mainRow)
             interactionContentRoot.SetActive(false);
         }
 
-private void BuildMapDecorations()
+private void BuildWorldMap()
         {
-            CreateMapDistrict("旧城区", new Vector2(0.14f, 0.24f), new Vector2(230, 106));
-            CreateMapDistrict("钟楼区", new Vector2(0.49f, 0.21f), new Vector2(230, 94));
-            CreateMapDistrict("圣堂区", new Vector2(0.82f, 0.25f), new Vector2(220, 106));
-            CreateMapDistrict("灰烬广场", new Vector2(0.50f, 0.56f), new Vector2(210, 80));
+            worldMapRoot = new GameObject("2.5D City");
+            worldMapRoot.transform.SetParent(transform, false);
 
-            CreateMapRoad(new Vector2(0.36f, 0.55f), new Vector2(340, 7), -12f);
-            CreateMapRoad(new Vector2(0.645f, 0.575f), new Vector2(350, 7), 14f);
-            CreateMapRoad(new Vector2(0.50f, 0.35f), new Vector2(7, 150), 0f);
+            var cameraObject = new GameObject("MapCamera", typeof(Camera));
+            // Keep the map camera untagged so MCP ScreenCapture returns the composited game view.
+            cameraObject.transform.SetParent(worldMapRoot.transform, false);
+            cameraObject.transform.position = new Vector3(-1.5f, 9f, -11.5f);
+            cameraObject.transform.rotation = Quaternion.Euler(38f, 0f, 0f);
+            mapCamera = cameraObject.GetComponent<Camera>();
+            mapCamera.orthographic = true;
+            mapCamera.orthographicSize = 7.2f;
+            mapCamera.clearFlags = CameraClearFlags.SolidColor;
+            mapCamera.backgroundColor = new Color(0.025f, 0.03f, 0.035f, 1f);
+            mapCamera.nearClipPlane = 0.1f;
+            mapCamera.farClipPlane = 80f;
+
+            var lightObject = new GameObject("CityLight", typeof(Light));
+            lightObject.transform.SetParent(worldMapRoot.transform, false);
+            lightObject.transform.rotation = Quaternion.Euler(48f, -28f, 0f);
+            var cityLight = lightObject.GetComponent<Light>();
+            cityLight.type = LightType.Directional;
+            cityLight.color = new Color(1f, 0.91f, 0.76f, 1f);
+            cityLight.intensity = 1.15f;
+            cityLight.shadows = LightShadows.Soft;
+
+            RenderSettings.ambientLight = new Color(0.22f, 0.21f, 0.19f, 1f);
+            CreateWorldBlock(
+                "Ground",
+                new Vector3(0f, -0.2f, 0f),
+                new Vector3(20f, 0.4f, 14f),
+                WorldGroundColor);
+
+            CreateWorldBlock("OldDistrict", new Vector3(-6.4f, 0.02f, -2.1f), new Vector3(5.8f, 0.05f, 4.4f), new Color(0.17f, 0.16f, 0.12f, 1f));
+            CreateWorldBlock("ClockDistrict", new Vector3(-1.7f, 0.025f, -1.8f), new Vector3(5.2f, 0.05f, 4.0f), new Color(0.14f, 0.17f, 0.16f, 1f));
+            CreateWorldBlock("CathedralDistrict", new Vector3(3.7f, 0.02f, -1.3f), new Vector3(4.5f, 0.05f, 4.8f), new Color(0.19f, 0.16f, 0.12f, 1f));
+            CreateWorldBlock("AshenPlaza", new Vector3(-2.3f, 0.035f, 1.7f), new Vector3(5.4f, 0.05f, 3.0f), new Color(0.18f, 0.17f, 0.14f, 1f));
+
+            CreateRoadBetween(new Vector3(-6.2f, 0.06f, 0.4f), new Vector3(-2.1f, 0.06f, 0.3f), 0.48f);
+            CreateRoadBetween(new Vector3(-2.1f, 0.06f, 0.3f), new Vector3(1.9f, 0.06f, 1.6f), 0.48f);
+            CreateRoadBetween(new Vector3(-2.1f, 0.06f, -2.2f), new Vector3(-2.1f, 0.06f, 1.3f), 0.38f);
+
+            BuildCityBlocks();
+
+            for (var index = 0; index < campaign.EventSequence.Count; index++)
+            {
+                BuildMapNode(campaign.EventSequence[index], index);
+            }
         }
 
-        private void CreateMapDistrict(string label, Vector2 anchor, Vector2 size)
+private GameObject CreateWorldBlock(
+            string name,
+            Vector3 position,
+            Vector3 scale,
+            Color color)
         {
-            var district = CreateRect($"District_{label}", mapArea, size);
-            district.anchorMin = district.anchorMax = anchor;
-            district.anchoredPosition = Vector2.zero;
-            var image = district.gameObject.AddComponent<Image>();
-            image.color = MapDistrictColor;
-            image.raycastTarget = false;
-            var text = CreateText(
-                district,
-                label,
-                18,
-                size.y - 16,
-                size.x - 20,
-                TextAnchor.MiddleCenter,
-                new Color(0.52f, 0.49f, 0.41f, 0.68f));
-            text.raycastTarget = false;
+            var block = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            block.name = name;
+            block.transform.SetParent(worldMapRoot.transform, false);
+            block.transform.position = position;
+            block.transform.localScale = scale;
+
+            var collider = block.GetComponent<Collider>();
+            if (collider != null)
+            {
+                collider.enabled = false;
+                Destroy(collider);
+            }
+
+            var renderer = block.GetComponent<Renderer>();
+            renderer.material = CreateWorldMaterial(color);
+            return block;
         }
 
-        private void CreateMapRoad(Vector2 anchor, Vector2 size, float angle)
+        private static Material CreateWorldMaterial(Color color)
         {
-            var road = CreateRect("Road", mapArea, size);
-            road.anchorMin = road.anchorMax = anchor;
-            road.anchoredPosition = Vector2.zero;
-            road.localRotation = Quaternion.Euler(0f, 0f, angle);
-            var image = road.gameObject.AddComponent<Image>();
-            image.color = RoadColor;
-            image.raycastTarget = false;
+            var shader = Shader.Find("Standard");
+            var material = shader != null ? new Material(shader) : new Material(Shader.Find("Diffuse"));
+            material.color = color;
+            return material;
         }
 
-        private void BuildMapNode(EventDefinition definition, int index)
+private void CreateRoadBetween(Vector3 start, Vector3 end, float width)
         {
-            var root = CreateRect($"MapEvent_{definition.Id}", mapArea, new Vector2(220, 78));
-            root.anchorMin = root.anchorMax = definition.MapPosition;
-            root.anchoredPosition = Vector2.zero;
+            var difference = end - start;
+            var length = difference.magnitude;
+            var midpoint = (start + end) * 0.5f;
+            var road = CreateWorldBlock(
+                "Road",
+                midpoint,
+                new Vector3(width, 0.035f, length),
+                new Color(0.34f, 0.28f, 0.19f, 1f));
+            road.transform.rotation = Quaternion.LookRotation(difference.normalized, Vector3.up);
+        }
 
-            var background = root.gameObject.AddComponent<Image>();
-            background.color = AccentColor;
-            var button = root.gameObject.AddComponent<Button>();
-            button.targetGraphic = background;
-            button.onClick.AddListener(OpenCurrentEvent);
+        private void BuildCityBlocks()
+        {
+            BuildBuilding(-8.2f, -1.2f, 1.15f, 1.35f, 2.4f);
+            BuildBuilding(-7.2f, 0.8f, 0.95f, 1.1f, 1.7f);
+            BuildBuilding(-6.7f, -2.5f, 1.4f, 1.1f, 3.1f);
+            BuildBuilding(-5.2f, -2.1f, 0.9f, 1.2f, 1.35f);
+            BuildBuilding(-4.8f, 2.7f, 1.3f, 1.0f, 2.0f);
+            BuildBuilding(-3.8f, -3.0f, 1.0f, 0.9f, 2.6f);
+            BuildBuilding(-3.1f, -2.3f, 1.15f, 1.1f, 1.55f);
+            BuildBuilding(-1.3f, -2.7f, 0.95f, 1.35f, 2.15f);
+            BuildBuilding(-0.3f, 2.9f, 1.3f, 1.0f, 1.45f);
+            BuildBuilding(0.8f, -2.1f, 0.9f, 1.2f, 2.7f);
+            BuildBuilding(1.7f, 0.4f, 1.45f, 1.4f, 3.6f);
+            BuildBuilding(2.5f, 2.5f, 1.1f, 1.0f, 1.8f);
+            BuildBuilding(3.2f, -1.8f, 1.2f, 1.3f, 2.4f);
+            BuildBuilding(4.3f, 0.3f, 1.35f, 1.2f, 3.2f);
+            BuildBuilding(5.4f, -2.6f, 0.9f, 1.0f, 1.5f);
+            BuildBuilding(5.8f, 2.3f, 1.3f, 1.1f, 2.1f);
+        }
 
-            var label = CreateText(
-                root,
-                string.Empty,
-                16,
-                70,
-                206,
-                TextAnchor.MiddleCenter,
-                TextColor);
-            label.fontStyle = FontStyle.Bold;
-            label.raycastTarget = false;
-            var labelRect = label.rectTransform;
-            labelRect.anchorMin = Vector2.zero;
-            labelRect.anchorMax = Vector2.one;
-            labelRect.offsetMin = new Vector2(5, 3);
-            labelRect.offsetMax = new Vector2(-5, -3);
+        private void BuildBuilding(float x, float z, float width, float depth, float height)
+        {
+            var variation = Mathf.Abs(Mathf.Sin(x * 3.7f + z * 5.1f));
+            var color = Color.Lerp(
+                WorldBuildingColor,
+                new Color(0.30f, 0.25f, 0.20f, 1f),
+                variation * 0.45f);
+            CreateWorldBlock(
+                "Building",
+                new Vector3(x, height * 0.5f, z),
+                new Vector3(width, height, depth),
+                color);
+        }
+
+private void BuildMapNode(EventDefinition definition, int index)
+        {
+            var root = new GameObject($"WorldEvent_{definition.Id}");
+            root.transform.SetParent(worldMapRoot.transform, false);
+            root.transform.position = MapPositionToWorld(definition.MapPosition);
+
+            var pedestal = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            pedestal.name = "Pedestal";
+            pedestal.transform.SetParent(root.transform, false);
+            pedestal.transform.localPosition = new Vector3(0f, 0.08f, 0f);
+            pedestal.transform.localScale = new Vector3(1.45f, 0.08f, 1.45f);
+            var pedestalCollider = pedestal.GetComponent<Collider>();
+            pedestalCollider.enabled = false;
+            Destroy(pedestalCollider);
+            pedestal.GetComponent<Renderer>().material = CreateWorldMaterial(WorldLandmarkColor);
+
+            var beacon = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            beacon.name = "EventBeacon";
+            beacon.transform.SetParent(root.transform, false);
+            beacon.transform.localPosition = new Vector3(0f, 1.35f, 0f);
+            beacon.transform.localScale = new Vector3(0.72f, 2.2f, 0.72f);
+            var beaconRenderer = beacon.GetComponent<Renderer>();
+            beaconRenderer.material = CreateWorldMaterial(AccentColor);
+            var beaconCollider = beacon.GetComponent<BoxCollider>();
+            var marker = beacon.AddComponent<WorldEventMarker>();
+            marker.Initialize(index);
+
+            var lightObject = new GameObject("BeaconLight", typeof(Light));
+            lightObject.transform.SetParent(root.transform, false);
+            lightObject.transform.localPosition = new Vector3(0f, 2.2f, 0f);
+            var beaconLight = lightObject.GetComponent<Light>();
+            beaconLight.type = LightType.Point;
+            beaconLight.range = 5.5f;
+            beaconLight.intensity = 1.1f;
+            beaconLight.color = AccentColor;
+            beaconLight.shadows = LightShadows.None;
+
+            if (uiFont == null)
+            {
+                uiFont = Font.CreateDynamicFontFromOSFont(
+                    new[] { "Microsoft YaHei", "Microsoft YaHei UI", "SimHei", "Arial" },
+                    28);
+            }
+
+            var labelObject = new GameObject("WorldLabel", typeof(TextMesh));
+            labelObject.transform.SetParent(root.transform, false);
+            labelObject.transform.localPosition = new Vector3(0f, 3.45f, 0f);
+            labelObject.transform.rotation = mapCamera.transform.rotation;
+            var label = labelObject.GetComponent<TextMesh>();
+            label.font = uiFont;
+            label.fontSize = 64;
+            label.characterSize = 0.035f;
+            label.anchor = TextAnchor.MiddleCenter;
+            label.alignment = TextAlignment.Center;
+            label.color = TextColor;
+            label.richText = true;
+            var labelRenderer = labelObject.GetComponent<MeshRenderer>();
+            labelRenderer.sharedMaterial = uiFont.material;
 
             mapNodes.Add(new MapNodeView
             {
-                Root = root.gameObject,
-                Button = button,
-                Background = background,
+                Root = root,
+                Marker = marker,
+                BeaconRenderer = beaconRenderer,
+                BeaconLight = beaconLight,
+                Collider = beaconCollider,
                 Label = label,
                 EventIndex = index,
                 Definition = definition
             });
         }
 
-        private void UpdateMapNodes()
+        private static Vector3 MapPositionToWorld(Vector2 mapPosition)
+        {
+            return new Vector3(
+                Mathf.Lerp(-7.2f, 3.1f, mapPosition.x),
+                0f,
+                Mathf.Lerp(-3.5f, 3.1f, mapPosition.y));
+        }
+
+private void UpdateMapNodes()
         {
             if (mapNodes.Count == 0)
             {
                 return;
             }
 
-            Button activeButton = null;
             for (var index = 0; index < mapNodes.Count; index++)
             {
                 var node = mapNodes[index];
@@ -516,12 +644,14 @@ private void BuildMapDecorations()
                 var completed = node.EventIndex < eventIndex ||
                                 (isCurrent && (eventResolved || campaignComplete));
                 var interactive = isCurrent && !eventResolved && !campaignComplete;
-                node.Button.interactable = interactive && !eventOpened;
-                node.Background.color = completed
+                node.Collider.enabled = interactive && !eventOpened;
+                node.BeaconRenderer.material.color = completed
                     ? CompletedNodeColor
-                    : interactive ? AccentColor : PanelColor;
+                    : interactive ? AccentColor : new Color(0.22f, 0.19f, 0.16f, 1f);
+                node.BeaconLight.color = completed ? new Color(0.32f, 0.72f, 0.42f, 1f) : AccentColor;
+                node.BeaconLight.intensity = completed ? 0.22f : interactive ? 1.35f : 0.08f;
                 node.Label.color = completed
-                    ? new Color(0.72f, 0.86f, 0.75f, 1f)
+                    ? new Color(0.72f, 0.90f, 0.76f, 1f)
                     : interactive ? TextColor : MutedTextColor;
 
                 var stateLabel = completed
@@ -529,22 +659,43 @@ private void BuildMapDecorations()
                     : interactive && eventOpened ? "交互中" : "点击调查";
                 node.Label.text =
                     $"{node.Definition.MapLocation}\n{node.Definition.DisplayName}\n{stateLabel}";
-
-                if (interactive && !eventOpened)
-                {
-                    activeButton = node.Button;
-                }
             }
 
             mapHintText.text = campaignComplete
                 ? "本轮主线已结算"
                 : eventOpened
-                    ? "事件已打开 · 请在右侧选择卡牌"
-                    : "新异象已出现 · 点击橙色节点";
+                    ? "事件档案已打开 · 在右侧选择卡牌"
+                    : "新异象已出现 · 点击发光地标或按 Enter";
+        }
 
-            if (activeButton != null && EventSystem.current != null)
+        private void Update()
+        {
+            if (eventOpened || campaignComplete || mapCamera == null)
             {
-                EventSystem.current.SetSelectedGameObject(activeButton.gameObject);
+                return;
+            }
+
+            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
+            {
+                return;
+            }
+
+            if (Input.GetMouseButtonDown(0))
+            {
+                var ray = mapCamera.ScreenPointToRay(Input.mousePosition);
+                RaycastHit hit;
+                if (Physics.Raycast(ray, out hit, 100f))
+                {
+                    var marker = hit.collider.GetComponentInParent<WorldEventMarker>();
+                    if (marker != null && marker.EventIndex == eventIndex)
+                    {
+                        OpenCurrentEvent();
+                    }
+                }
+            }
+            else if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space))
+            {
+                OpenCurrentEvent();
             }
         }
 

@@ -2,8 +2,37 @@
 
 > 工程：`D:\Unity Projects\EndgameHolyGrail`  
 > Unity：`6000.4.6f1`  
-> 当前版本：沙盒地图 + 三日垂直切片  
-> 最近验证：`11/11` EditMode 测试通过
+> 当前版本：2.5D 沙盒地图 + Saber 六日挑战重构  
+> 最近验证：`17/17` EditMode 测试通过
+
+## 新版 Saber 挑战实现状态
+
+Unity 入口已切换到 `SaberChallengeDemo`，旧的三日剧情演示 `GameBoardDemo` 保留但已禁用。
+
+当前已经实现：
+
+- Boss 职介公开、三件圣遗物轮廓三选一、三个召唤地点选择。
+- 主角与英灵各自的 5 段行动序列。
+- 同序号、同事件自动组成联合行动。
+- 每天生成 10 个事件：5 战斗、3 情报、1 教会、1 特殊。
+- 100 点魔力上限、战斗扣除、非战斗恢复、重伤与治疗状态。
+- 莫德雷德两条线索、50% 掉落与第三次情报保底。
+- 8×8 战术战棋状态、独立移动和攻击、主角保护。
+- 类似《明日方舟》的高角度 2.5D 战斗相机、3D 棋盘与 HUD。
+
+当前新版核心文件：
+
+| 文件 | 职责 |
+|---|---|
+| `Assets/_HGW/Scripts/UI/SaberChallengeDemo.cs` | 六日挑战 UI、2.5D 地图、事件选择和行动序列 |
+| `Assets/_HGW/Scripts/Challenge/ChallengeRunState.cs` | 挑战状态、行动计划、魔力、重伤和线索 |
+| `Assets/_HGW/Scripts/Challenge/ChallengeContentFactory.cs` | 每日事件生成与地图位置 |
+| `Assets/_HGW/Scripts/Tactical/TacticalBattleState.cs` | 8×8 战棋状态与基础战斗规则 |
+| `Assets/_HGW/Scripts/UI/TacticalBattleDemo.cs` | 2.5D 战斗镜头、3D 棋盘、点选移动与攻击 |
+| `Assets/_HGW/Scripts/UI/TacticalTileMarker.cs` | 战斗地面格的坐标与点击识别 |
+| `Assets/_HGW/Scripts/Tests/EditMode/ChallengeAndTacticalTests.cs` | 新版规则测试 |
+
+下一阶段需要把普通战斗事件正式接入可视化的 8×8 战棋界面，再实现亚瑟王王座场景与光炮、掩体规则。
 
 ## 先看结论
 
@@ -11,7 +40,7 @@
 
 ```text
 有限资源
-  + 沙盒地图
+  + 2.5D 沙盒地图
   + 卡牌选择
   + 事件卡槽
   + 可追溯后果
@@ -54,7 +83,7 @@ CardDragView
 
 | 模块 | 状态 | 当前实现 |
 |---|---|---|
-| 沙盒地图 | 已完成 | 事件按天出现、点击调查、完成后保留 |
+| 2.5D 沙盒地图 | 已完成 | 正交相机、低多边形城市、世界地标点击 |
 | 卡牌拖放 | 已完成 | 多张手牌、合法/非法槽位反馈、取回 |
 | 事件卡槽 | 已完成 | 类型和标签双重约束 |
 | 结算预览 | 已完成 | 属性、难度、分数、资源和后果旗标 |
@@ -75,17 +104,17 @@ CardDragView
 
 1. 打开 [GameBoard.unity](Assets/_HGW/Scenes/GameBoard.unity)。
 2. 进入 Play Mode。
-3. 点击地图上橙色事件节点，打开右侧事件档案。
+3. 点击地图上发光的橙色事件地标，打开右侧事件档案。
 4. 将卡牌拖入事件卡槽，观察预览和资源变化。
 5. 执行事件并进入下一日，观察新地图节点出现。
 6. 抵达结局后重新开始。
 
 当前界面截图：
 
-- [沙盒地图初始界面](Assets/_HGW/Art/UI/SandboxMapInitialFinal.png)
-- [点击事件后的交互界面](Assets/_HGW/Art/UI/SandboxMapInteractionFinal.png)
-- [事件结算界面](Assets/_HGW/Art/UI/SandboxMapResolvedFinal.png)
-- [沙盒地图结局界面](Assets/_HGW/Art/UI/SandboxMapEndingFinal.png)
+- [2.5D 地图初始界面](Assets/_HGW/Art/UI/Sandbox25DScreenSpaceCamera.png)
+- [点击世界事件地标后的界面](Assets/_HGW/Art/UI/Sandbox25DInteraction.png)
+- [第二天新地标出现](Assets/_HGW/Art/UI/Sandbox25DDay2.png)
+- [2.5D 地图结局界面](Assets/_HGW/Art/UI/Sandbox25DEnding.png)
 
 ### 2. UI 与一次玩家操作
 
@@ -94,8 +123,9 @@ CardDragView
 这是当前最重要的入口，负责：
 
 - 从 `Resources/HGW/Campaign` 加载内容。
-- 创建运行时 uGUI 沙盒地图、手牌和事件档案。
-- 按事件配置生成地图节点，并控制出现、交互和完成状态。
+- 创建 2.5D 正交相机城市、发光世界地标和 uGUI 档案。
+- 按事件配置生成 3D 地标，并控制出现、交互和完成状态。
+- 使用相机 raycast 处理世界点击，Enter/Space 也可打开当天事件。
 - 接收拖拽和卡槽放置。
 - 展示规则预览。
 - 调用结算命令。
@@ -107,9 +137,10 @@ CardDragView
 
 - `Start()`：加载内容并构建界面。
 - `BuildInterface()`：建立响应式地图桌面布局。
-- `BuildMapPanel()` / `BuildMapNode()`：生成地图和事件节点。
-- `UpdateMapNodes()`：切换节点出现、交互中、已处理状态。
-- `OpenCurrentEvent()`：点击节点后打开事件档案。
+- `BuildWorldMap()`：建立正交相机、灯光、道路和城市建筑。
+- `BuildMapNode()`：生成事件光柱、点光源和世界空间标签。
+- `UpdateMapNodes()`：切换出现、交互中、已处理及碰撞状态。
+- `OpenCurrentEvent()`：点击发光地标后打开事件档案。
 - `BeginEvent()`：装载当前事件和卡槽。
 - `TryPlaceCard()`：把卡牌放入合法槽位。
 - `ResolveEvent()`：提交规则命令。
@@ -129,6 +160,11 @@ CardDragView
 - 接收拖放。
 - 悬停时根据合法性改变颜色。
 - 点击已占用槽位时取回卡牌。
+
+[WorldEventMarker.cs](Assets/_HGW/Scripts/UI/WorldEventMarker.cs)
+
+- 标记世界地标对应的事件索引。
+- 相机 raycast 命中后由 `GameBoardDemo.Update()` 转交给事件档案。
 
 ### 3. 规则与状态变化
 
@@ -267,6 +303,7 @@ Total: 11 | Passed: 11 | Failed: 0 | Skipped: 0
 4. 剧情事件仍是顺序推进，尚未实现条件筛选、互斥组、冷却和事件队列。
 5. 试炼期限、圣遗物三选一、英灵召唤、存档和多周目继承尚未实现。
 6. 当前 uGUI 使用动态系统字体，正式版本应统一制作中文 TextMeshPro 字体图集。
+7. 2.5D 城市当前由运行时低多边形几何搭景，下一阶段应替换为正式地图场景、建筑模型与光照预设。
 
 ## 下一阶段优先级
 
