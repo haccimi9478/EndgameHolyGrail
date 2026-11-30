@@ -1,0 +1,9 @@
+{
+  "name": "HGW.ArtImport",
+  "rootNamespace": "HGW.ArtImport",
+  "references": [],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "autoReferenced": true
+}

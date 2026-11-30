@@ -1,0 +1,34 @@
+﻿文件,类型,尺寸,九宫格,锚点,状态,用在哪,备注
+ui_panel_9s_normal.png,九宫格,128×128,24 / 24 / 24 / 24,拉伸,normal,事件面板 520×680、侧栏 470×700、弹窗,描边 2px，圆角 8；面板底 #120F1B α0.95
+ui_panel_9s_lit.png,九宫格,128×128,24 / 24 / 24 / 24,拉伸,selected,当前事件/当前选中面板,描边换 #F5C24D
+ui_panel_9s_sunken.png,九宫格,128×128,24 / 24 / 24 / 24,拉伸,normal,插画槽、内嵌信息块,只在面板内部用，不要贴屏幕边
+ui_btn_primary_9s_normal.png,九宫格,120×56,24 / 24 / 14 / 14,拉伸,normal / hover / pressed / disabled,执行下一行动 210×44、确认召唤 300×58,主操作唯一；文字用 #0A0812（压在金上）
+ui_btn_secondary_9s_normal.png,九宫格,120×56,24 / 24 / 14 / 14,拉伸,normal / hover / pressed / disabled,清空计划 120×44、进入下一日 140×44、结束回合 200×54,次操作；描边随状态走 #6E5A96→#F5C24D
+ui_btn_slot_9s_normal.png,九宫格,96×48,20 / 20 / 12 / 12,拉伸,normal / hover / selected / disabled,行动序列 5×2 格（92×42，间距 95）,selected 用于已排入行动；空格显示 —
+ui_chip_9s_ok.png,九宫格,64×36,16 / 16 / 10 / 10,拉伸,ok / cost / danger / info / magic / neutral,检定/难度/槽位/标记/代价 标签,高 26px 实际显示；文字色＝描边色
+ui_bar_bg_9s.png,九宫格,32×32,10 / 10 / 10 / 10,水平拉伸,normal,魔力上限/重伤计时条 底,高 10px
+ui_bar_fill_violet_9s.png,九宫格,32×32,10 / 10 / 10 / 10,水平拉伸,violet / heal / ember / gold,魔力=紫、重伤=绿、代价=橙、进度=金,"用 Image.type=Filled, fillMethod=Horizontal"
+ui_tile_idle.png,九宫格,96×96,12 / 12 / 12 / 12,固定,normal,8×8 棋盘单格（0.94 世界单位）,低透明度 60~80，不要盖住棋子
+ui_tile_threat.png,九宫格,96×96,12 / 12 / 12 / 12,固定,normal,8×8 棋盘单格（0.94 世界单位）,低透明度 60~80，不要盖住棋子
+ui_tile_select.png,九宫格,96×96,12 / 12 / 12 / 12,固定,normal,8×8 棋盘单格（0.94 世界单位）,低透明度 60~80，不要盖住棋子
+ui_tile_move.png,九宫格,96×96,12 / 12 / 12 / 12,固定,normal,8×8 棋盘单格（0.94 世界单位）,低透明度 60~80，不要盖住棋子
+ui_tile_blocked.png,九宫格,96×96,12 / 12 / 12 / 12,固定,normal,8×8 棋盘单格（0.94 世界单位）,低透明度 60~80，不要盖住棋子
+ui_standee_ally.png,立牌,128×192,无,"底部中心 pivot(0.5,0)",ally / enemy,战斗单位占位（实际屏幕高约 70~87px）,正式立牌出 256×384 即可，别做 1024
+ui_icon_sword.png,图标,64×64,无,居中,normal / disabled,职介·剑,单色白，程序用 Image.color 上色
+ui_icon_bow.png,图标,64×64,无,居中,normal / disabled,职介·弓,单色白，程序用 Image.color 上色
+ui_icon_staff.png,图标,64×64,无,居中,normal / disabled,职介·术,单色白，程序用 Image.color 上色
+ui_icon_shield.png,图标,64×64,无,居中,normal / disabled,职介·盾,单色白，程序用 Image.color 上色
+ui_icon_skull.png,图标,64×64,无,居中,normal / disabled,职介·仇/狂,单色白，程序用 Image.color 上色
+ui_icon_mana.png,图标,64×64,无,居中,normal / disabled,魔力,单色白，程序用 Image.color 上色
+ui_icon_sand.png,图标,64×64,无,居中,normal / disabled,圣砂,单色白，程序用 Image.color 上色
+ui_icon_tooth.png,图标,64×64,无,居中,normal / disabled,龙牙,单色白，程序用 Image.color 上色
+ui_icon_scroll.png,图标,64×64,无,居中,normal / disabled,密卷,单色白，程序用 Image.color 上色
+ui_icon_bone.png,图标,64×64,无,居中,normal / disabled,枯骨,单色白，程序用 Image.color 上色
+ui_icon_potion.png,图标,64×64,无,居中,normal / disabled,药剂/治疗,单色白，程序用 Image.color 上色
+ui_icon_day.png,图标,64×64,无,居中,normal / disabled,日回合,单色白，程序用 Image.color 上色
+ui_icon_info.png,图标,64×64,无,居中,normal / disabled,情报,单色白，程序用 Image.color 上色
+ui_icon_church.png,图标,64×64,无,居中,normal / disabled,教会,单色白，程序用 Image.color 上色
+ui_icon_combat.png,图标,64×64,无,居中,normal / disabled,战斗,单色白，程序用 Image.color 上色
+ui_icon_special.png,图标,64×64,无,居中,normal / disabled,特殊,单色白，程序用 Image.color 上色
+ui_icon_boss.png,图标,64×64,无,居中,normal / disabled,Boss,单色白，程序用 Image.color 上色
+ui_icon_clue.png,图标,64×64,无,居中,normal / disabled,线索,单色白，程序用 Image.color 上色
