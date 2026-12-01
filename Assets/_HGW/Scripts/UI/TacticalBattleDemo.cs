@@ -1,6 +1,7 @@
 using System;
 using HGW.Challenge;
 using HGW.Tactical;
+using HGW.UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -9,13 +10,13 @@ namespace HGW.ChallengeUI
 {
     public sealed class TacticalBattleDemo : MonoBehaviour
     {
-        private static readonly Color TileIdle = new Color(0.14f, 0.18f, 0.20f, 1f);
-        private static readonly Color TileThreat = new Color(0.31f, 0.10f, 0.10f, 1f);
-        private static readonly Color TileSelect = new Color(0.62f, 0.42f, 0.18f, 1f);
-        private static readonly Color AllyColor = new Color(0.20f, 0.48f, 0.70f, 1f);
-        private static readonly Color EnemyColor = new Color(0.68f, 0.24f, 0.20f, 1f);
-        private static readonly Color TextColor = new Color(0.95f, 0.92f, 0.84f, 1f);
-        private static readonly Color Muted = new Color(0.68f, 0.67f, 0.63f, 1f);
+        private static readonly Color TileIdle = HGWPalette.TileIdle;
+        private static readonly Color TileThreat = HGWPalette.TileThreat;
+        private static readonly Color TileSelect = HGWPalette.TileSelect;
+        private static readonly Color AllyColor = HGWPalette.AllyColor;
+        private static readonly Color EnemyColor = HGWPalette.EnemyColor;
+        private static readonly Color TextColor = HGWPalette.TextColor;
+        private static readonly Color Muted = HGWPalette.Muted;
 
         private static Font uiFont;
 
@@ -41,7 +42,12 @@ namespace HGW.ChallengeUI
         private Text selectedText;
         private Text logText;
         private readonly Renderer[,] tileRenderers = new Renderer[TacticalBattleState.BoardSize, TacticalBattleState.BoardSize];
+        private readonly SpriteRenderer[,] tileOverlays = new SpriteRenderer[TacticalBattleState.BoardSize, TacticalBattleState.BoardSize];
         private readonly TextMesh[,] tileLabels = new TextMesh[TacticalBattleState.BoardSize, TacticalBattleState.BoardSize];
+        private Sprite tileIdleSprite;
+        private Sprite tileMoveSprite;
+        private Sprite tileSelectSprite;
+        private Sprite tileThreatSprite;
 
         public void Initialize(
             Canvas canvas,
@@ -78,7 +84,7 @@ namespace HGW.ChallengeUI
             battleCamera.nearClipPlane = 0.1f;
             battleCamera.farClipPlane = 60f;
             battleCamera.clearFlags = CameraClearFlags.SolidColor;
-            battleCamera.backgroundColor = new Color(0.018f, 0.025f, 0.035f, 1f);
+            battleCamera.backgroundColor = HGWPalette.Ink900;
             // The battle HUD receives its own Canvas after the camera is created.
 
             arenaRoot = new GameObject("TacticalArena3D");
@@ -87,14 +93,19 @@ namespace HGW.ChallengeUI
             lightObject.transform.rotation = Quaternion.Euler(52f, -26f, 0f);
             var light = lightObject.GetComponent<Light>();
             light.type = LightType.Directional;
-            light.color = new Color(1f, 0.91f, 0.77f, 1f);
+            light.color = HGWPalette.FxCore;
             light.intensity = 1.2f;
             light.shadows = LightShadows.Soft;
 
-            CreateBlock("ArenaFloor", new Vector3(0f, -0.16f, 0f), new Vector3(13f, 0.25f, 12f), new Color(0.06f, 0.075f, 0.08f, 1f));
-            CreateBlock("BackWall", new Vector3(0f, 1.2f, 5f), new Vector3(13f, 2.4f, 0.35f), new Color(0.10f, 0.11f, 0.11f, 1f));
-            CreateBlock("LeftRuin", new Vector3(-6.2f, 1.4f, 1f), new Vector3(0.5f, 2.8f, 6f), new Color(0.14f, 0.13f, 0.11f, 1f));
-            CreateBlock("RightRuin", new Vector3(6.2f, 1.4f, 1f), new Vector3(0.5f, 2.8f, 6f), new Color(0.14f, 0.13f, 0.11f, 1f));
+            CreateBlock("ArenaFloor", new Vector3(0f, -0.16f, 0f), new Vector3(13f, 0.25f, 12f), HGWPalette.Ink900);
+            CreateBlock("BackWall", new Vector3(0f, 1.2f, 5f), new Vector3(13f, 2.4f, 0.35f), HGWPalette.Ink700);
+            CreateBlock("LeftRuin", new Vector3(-6.2f, 1.4f, 1f), new Vector3(0.5f, 2.8f, 6f), HGWPalette.Ink500);
+            CreateBlock("RightRuin", new Vector3(6.2f, 1.4f, 1f), new Vector3(0.5f, 2.8f, 6f), HGWPalette.Ink500);
+
+            tileIdleSprite = HGWArt.Get("ui_tile_idle");
+            tileMoveSprite = HGWArt.Get("ui_tile_move");
+            tileSelectSprite = HGWArt.Get("ui_tile_select");
+            tileThreatSprite = HGWArt.Get("ui_tile_threat");
 
             for (var y = 0; y < TacticalBattleState.BoardSize; y++)
             {
@@ -110,6 +121,17 @@ namespace HGW.ChallengeUI
                     tileRenderers[x, y] = renderer;
                     var marker = tile.AddComponent<TacticalTileMarker>();
                     marker.Initialize(x, y);
+                    var overlay = new GameObject("TileArt");
+                    overlay.name = $"TileArt_{x}_{y}";
+                    overlay.transform.SetParent(arenaRoot.transform, false);
+                    overlay.transform.position = ToWorld(x, y, 0.045f);
+                    overlay.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                    overlay.transform.localScale = new Vector3(0.94f, 0.94f, 1f);
+                    var overlayRenderer = overlay.AddComponent<SpriteRenderer>();
+                    overlayRenderer.sprite = tileIdleSprite;
+                    overlayRenderer.color = Color.white;
+                    overlayRenderer.sortingOrder = -10;
+                    tileOverlays[x, y] = overlayRenderer;
                     tileLabels[x, y] = CreateWorldLabel(tile.transform, string.Empty, new Vector3(0f, 0.08f, 0f));
                 }
             }
@@ -139,18 +161,24 @@ namespace HGW.ChallengeUI
             // The 3D battlefield is rendered by the dedicated battle camera.
 
 
-            titleText = CreateText(rootRect, "战斗", 28, 58, 880, TextAnchor.MiddleLeft, TextColor);
+            var titleBar = CreateRect("BattleTitleBar", rootRect, new Vector2(1040, 64));
+            Anchor(titleBar, new Vector2(0, 1), new Vector2(0, 1), new Vector2(22, -22));
+            var titleBarImage = titleBar.gameObject.AddComponent<Image>();
+            HGWArt.Apply(titleBarImage, "ui_bar_bg_9s", HGWPalette.Ink800);
+
+            titleText = CreateText(titleBar, "战斗", 28, 58, 880, TextAnchor.MiddleLeft, TextColor);
             Anchor(titleText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(30, -35));
             titleText.fontStyle = FontStyle.Bold;
 
-            roundText = CreateText(rootRect, string.Empty, 19, 52, 440, TextAnchor.MiddleRight, new Color(0.86f, 0.60f, 0.25f, 1f));
+            roundText = CreateText(rootRect, string.Empty, 19, 52, 440, TextAnchor.MiddleRight, HGWPalette.Gold);
             Anchor(roundText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-35, -35));
 
             var sidePanel = CreateRect("BattleInfoPanel", rootRect, new Vector2(470, 700));
             sidePanel.anchorMin = sidePanel.anchorMax = new Vector2(1, 0.5f);
             sidePanel.pivot = new Vector2(0.5f, 0.5f);
             sidePanel.anchoredPosition = new Vector2(-255, -20);
-            sidePanel.gameObject.AddComponent<Image>().color = new Color(0.08f, 0.095f, 0.12f, 0.96f);
+            var sidePanelImage = sidePanel.gameObject.AddComponent<Image>();
+            HGWArt.Apply(sidePanelImage, "ui_panel_9s_normal", HGWPalette.Ink700);
 
             selectedText = CreateText(sidePanel, "未选择奕子", 19, 150, 430, TextAnchor.UpperLeft, TextColor);
             Anchor(selectedText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(20, -30));
@@ -158,9 +186,9 @@ namespace HGW.ChallengeUI
             logText = CreateText(sidePanel, "点选友军，再点击地面格移动，或点击敌人发动攻击。\n暗红色为敌方下一回合威胁范围。", 17, 150, 430, TextAnchor.UpperLeft, Muted);
             Anchor(logText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(20, -195));
 
-            var endTurn = CreateButton(sidePanel, "结束回合", EndTurn, new Vector2(200, 54), new Color(0.72f, 0.45f, 0.18f, 1f));
+            var endTurn = CreateButton(sidePanel, "结束回合", EndTurn, new Vector2(200, 54), HGWPalette.Gold);
             Anchor(endTurn.GetComponent<RectTransform>(), new Vector2(0, 0), new Vector2(0, 0), new Vector2(20, 32));
-            var retreat = CreateButton(sidePanel, "主角撤退", Retreat, new Vector2(180, 54), new Color(0.31f, 0.16f, 0.18f, 1f));
+            var retreat = CreateButton(sidePanel, "主角撤退", Retreat, new Vector2(180, 54), HGWPalette.DangerBg);
             Anchor(retreat.GetComponent<RectTransform>(), new Vector2(0, 0), new Vector2(0, 0), new Vector2(235, 32));
         }
 
@@ -312,14 +340,25 @@ namespace HGW.ChallengeUI
                     var position = new GridPosition(x, y);
                     var unit = FindUnit(position);
                     var renderer = tileRenderers[x, y];
+                    Sprite overlaySprite;
                     if (unit != null && unit.IsAlive)
                     {
                         renderer.material.color = unit == selectedUnit ? TileSelect : TileIdle;
+                        overlaySprite = unit == selectedUnit ? tileSelectSprite : tileIdleSprite;
                     }
                     else
                     {
-                        renderer.material.color = threats[x, y] ? TileThreat : TileIdle;
+                        var isReachable = selectedUnit != null &&
+                                          selectedUnit.Position.ManhattanDistance(position) <= selectedUnit.MoveDistance;
+                        renderer.material.color = threats[x, y]
+                            ? TileThreat
+                            : isReachable ? HGWPalette.Teal : TileIdle;
+                        overlaySprite = threats[x, y]
+                            ? tileThreatSprite
+                            : isReachable ? tileMoveSprite : tileIdleSprite;
                     }
+                    tileOverlays[x, y].sprite = overlaySprite;
+                    tileOverlays[x, y].color = Color.white;
                     tileLabels[x, y].text = $"{(char)('A' + x)}{y + 1}";
                 }
             }
@@ -348,16 +387,87 @@ namespace HGW.ChallengeUI
                 return;
             }
 
-            var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            body.name = unit.DisplayName;
-            body.transform.SetParent(unitRoot.transform, false);
-            body.transform.position = ToWorld(unit.Position.X, unit.Position.Y, 0.65f);
-            body.transform.localScale = unit.IsProtagonist ? new Vector3(0.42f, 0.62f, 0.42f) : new Vector3(0.36f, 0.5f, 0.36f);
-            var renderer = body.GetComponent<Renderer>();
-            renderer.material = MakeMaterial(unit.Team == BattleTeam.Ally ? AllyColor : EnemyColor);
-            Destroy(body.GetComponent<Collider>());
-            var label = CreateWorldLabel(body.transform, $"{unit.DisplayName}\n{unit.Health}/{unit.MaxHealth}", new Vector3(0f, 1.2f, 0f));
+            var unitObject = new GameObject(unit.DisplayName);
+            unitObject.transform.SetParent(unitRoot.transform, false);
+            unitObject.transform.position = ToWorld(unit.Position.X, unit.Position.Y, 0f);
+
+            var card = new GameObject("StandeeCard");
+            card.transform.SetParent(unitObject.transform, false);
+            card.transform.localPosition = new Vector3(0f, unit.IsProtagonist ? 1.35f : 1.2f, 0f);
+            card.transform.rotation = battleCamera.transform.rotation;
+
+            var targetHeight = unit.IsProtagonist ? 1.65f : 1.35f;
+            var body = new GameObject("Standee");
+            body.name = "Standee";
+            body.transform.SetParent(card.transform, false);
+            body.transform.localPosition = Vector3.zero;
+            body.transform.localRotation = Quaternion.identity;
+            var sprite = HGWArt.Get(StandeeArt(unit));
+            var bodyRenderer = body.AddComponent<SpriteRenderer>();
+            bodyRenderer.sortingOrder = 10;
+            bodyRenderer.color = Color.white;
+            bodyRenderer.sprite = sprite;
+            var targetWidth = unit.IsProtagonist ? 1.1f : 0.9f;
+            if (sprite != null)
+            {
+                var scale = targetHeight / sprite.bounds.size.y;
+                targetWidth = sprite.bounds.size.x * scale;
+                body.transform.localScale = Vector3.one * scale;
+            }
+            else
+            {
+                body.transform.localScale = new Vector3(targetWidth, targetHeight, 1f);
+            }
+            var width = targetWidth + 0.06f;
+            var height = targetHeight + 0.06f;
+            AddCardFrame(card.transform, width, height);
+            var label = CreateWorldLabel(
+                unitObject.transform,
+                $"{unit.DisplayName}\n{unit.Health}/{unit.MaxHealth}",
+                new Vector3(0f, 2.45f, 0f));
             label.color = TextColor;
+        }
+
+        private static string StandeeArt(BattleUnitState unit)
+        {
+            if (unit.IsProtagonist)
+            {
+                return "char_standee_master";
+            }
+            if (unit.Id == "servant")
+            {
+                return "char_standee_saber";
+            }
+            if (unit.Id == "enemy_ranged")
+            {
+                return "char_standee_enemy_ranged";
+            }
+            if (unit.Team == BattleTeam.Enemy)
+            {
+                return "char_standee_enemy_melee";
+            }
+            return unit.Team == BattleTeam.Ally ? "ui_standee_ally" : "ui_standee_enemy";
+        }
+
+        private void AddCardFrame(Transform parent, float width, float height)
+        {
+            const float border = 0.035f;
+            AddFrameBar(parent, new Vector3(0f, height * 0.5f, -0.02f), new Vector3(width, border, 0.02f));
+            AddFrameBar(parent, new Vector3(0f, -height * 0.5f, -0.02f), new Vector3(width, border, 0.02f));
+            AddFrameBar(parent, new Vector3(-width * 0.5f, 0f, -0.02f), new Vector3(border, height, 0.02f));
+            AddFrameBar(parent, new Vector3(width * 0.5f, 0f, -0.02f), new Vector3(border, height, 0.02f));
+        }
+
+        private void AddFrameBar(Transform parent, Vector3 localPosition, Vector3 localScale)
+        {
+            var bar = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            bar.name = "CardFrame";
+            bar.transform.SetParent(parent, false);
+            bar.transform.localPosition = localPosition;
+            bar.transform.localRotation = Quaternion.identity;
+            bar.transform.localScale = localScale;
+            bar.GetComponent<Renderer>().sharedMaterial = MakeMaterial(HGWPalette.GoldDeep);
+            Destroy(bar.GetComponent<Collider>());
         }
 
         private bool[,] BuildThreatGrid()
@@ -543,11 +653,30 @@ namespace HGW.ChallengeUI
         {
             var rect = CreateRect(label, parent, size);
             var image = rect.gameObject.AddComponent<Image>();
-            image.color = color;
+            var primary = color == HGWPalette.Gold;
+            HGWArt.Apply(
+                image,
+                primary ? "ui_btn_primary_9s_normal" : "ui_btn_secondary_9s_normal",
+                color);
             var button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = image;
             button.onClick.AddListener(action);
-            var text = CreateText(rect, label, 17, size.y, size.x, TextAnchor.MiddleCenter, TextColor);
+            var colors = button.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = HGWPalette.Select;
+            colors.pressedColor = HGWPalette.GoldDeep;
+            colors.selectedColor = HGWPalette.Select;
+            colors.disabledColor = HGWPalette.TextDis;
+            colors.colorMultiplier = 1f;
+            button.colors = colors;
+            var text = CreateText(
+                rect,
+                label,
+                17,
+                size.y,
+                size.x,
+                TextAnchor.MiddleCenter,
+                primary ? HGWPalette.Ink900 : TextColor);
             text.rectTransform.anchorMin = Vector2.zero;
             text.rectTransform.anchorMax = Vector2.one;
             text.rectTransform.offsetMin = Vector2.zero;

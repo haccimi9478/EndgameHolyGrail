@@ -11,12 +11,12 @@ namespace HGW.ChallengeUI
 {
     public sealed class SaberChallengeDemo : MonoBehaviour
     {
-        private static readonly Color Navy = new Color(0.08f, 0.14f, 0.24f, 1f);
-        private static readonly Color Panel = new Color(0.10f, 0.11f, 0.15f, 1f);
-        private static readonly Color Gold = new Color(0.73f, 0.45f, 0.18f, 1f);
-        private static readonly Color TextColor = new Color(0.95f, 0.91f, 0.83f, 1f);
-        private static readonly Color Muted = new Color(0.68f, 0.66f, 0.62f, 1f);
-        private static readonly Color Success = new Color(0.28f, 0.56f, 0.34f, 1f);
+        private static readonly Color Navy = HGWPalette.Navy;
+        private static readonly Color Panel = HGWPalette.Panel;
+        private static readonly Color Gold = HGWPalette.Gold;
+        private static readonly Color TextColor = HGWPalette.TextColor;
+        private static readonly Color Muted = HGWPalette.Muted;
+        private static readonly Color Success = HGWPalette.Success;
 
         private static Font uiFont;
 
@@ -37,6 +37,7 @@ namespace HGW.ChallengeUI
         private Text eventDescriptionText;
         private Text eventMetaText;
         private Text timelineTitleText;
+        private HGWIllustrationSlot eventIllustration;
         private Button confirmSetupButton;
         private int selectedRelic = -1;
         private int selectedSite = -1;
@@ -80,20 +81,20 @@ namespace HGW.ChallengeUI
             mapCamera.orthographic = true;
             mapCamera.orthographicSize = 7.2f;
             mapCamera.clearFlags = CameraClearFlags.SolidColor;
-            mapCamera.backgroundColor = new Color(0.025f, 0.03f, 0.035f, 1f);
+            mapCamera.backgroundColor = HGWPalette.Ink900;
 
             var lightObject = new GameObject("ChallengeLight", typeof(Light));
             lightObject.transform.SetParent(worldRoot.transform, false);
             lightObject.transform.rotation = Quaternion.Euler(48f, -28f, 0f);
             var light = lightObject.GetComponent<Light>();
             light.type = LightType.Directional;
-            light.color = new Color(1f, 0.91f, 0.76f, 1f);
+            light.color = HGWPalette.FxCore;
             light.intensity = 1.15f;
             light.shadows = LightShadows.Soft;
-            RenderSettings.ambientLight = new Color(0.22f, 0.21f, 0.19f, 1f);
+            RenderSettings.ambientLight = HGWPalette.Ink400;
 
-            CreateBlock("Ground", new Vector3(0f, -0.2f, 0f), new Vector3(20f, 0.4f, 14f), new Color(0.095f, 0.105f, 0.09f, 1f));
-            CreateBlock("Plaza", new Vector3(-2.3f, 0.03f, 1.7f), new Vector3(5.4f, 0.05f, 3f), new Color(0.18f, 0.17f, 0.14f, 1f));
+            CreateBlock("Ground", new Vector3(0f, -0.2f, 0f), new Vector3(20f, 0.4f, 14f), HGWPalette.Ink800);
+            CreateBlock("Plaza", new Vector3(-2.3f, 0.03f, 1.7f), new Vector3(5.4f, 0.05f, 3f), HGWPalette.Ink600);
             CreateRoad(new Vector3(-6.2f, 0.06f, 0.4f), new Vector3(1.8f, 0.06f, 1.4f), 0.45f);
             CreateRoad(new Vector3(-2.1f, 0.06f, -2.2f), new Vector3(-2.1f, 0.06f, 1.3f), 0.38f);
 
@@ -119,7 +120,7 @@ namespace HGW.ChallengeUI
                     $"Building_{index + 1}",
                     new Vector3(item.x, height * 0.5f, item.y),
                     new Vector3(item.z, height, item.w),
-                    Color.Lerp(new Color(0.23f, 0.21f, 0.18f, 1f), new Color(0.31f, 0.26f, 0.21f, 1f), (index % 3) / 2f));
+                    Color.Lerp(HGWPalette.Ink500, HGWPalette.Ink400, (index % 3) / 2f));
             }
         }
 
@@ -142,6 +143,11 @@ namespace HGW.ChallengeUI
             scaler.referenceResolution = new Vector2(1600, 900);
             scaler.matchWidthOrHeight = 0.5f;
 
+            var topBar = CreateRect("ChallengeTopBar", canvasObject.transform, new Vector2(1540, 64));
+            Anchor(topBar, new Vector2(0, 1), new Vector2(0, 1), new Vector2(20, -18));
+            var topBarImage = topBar.gameObject.AddComponent<Image>();
+            HGWArt.Apply(topBarImage, "ui_bar_bg_9s", HGWPalette.Ink800);
+
             headerText = CreateText(canvasObject.transform, string.Empty, 27, 70, 980, TextAnchor.MiddleLeft, TextColor);
             Anchor(headerText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(35, -40));
             headerText.fontStyle = FontStyle.Bold;
@@ -149,27 +155,33 @@ namespace HGW.ChallengeUI
             resourceText = CreateText(canvasObject.transform, string.Empty, 18, 70, 470, TextAnchor.MiddleRight, Gold);
             Anchor(resourceText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-35, -40));
 
-            var rightPanel = CreateRect("PlannerPanel", canvasObject.transform, new Vector2(520, 680));
-            Anchor(rightPanel, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-285, 10));
-            rightPanel.gameObject.AddComponent<Image>().color = Panel;
+            var rightPanel = CreateRect("PlannerPanel", canvasObject.transform, new Vector2(520, 760));
+            Anchor(rightPanel, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-285, -10));
+            var panelImage = rightPanel.gameObject.AddComponent<Image>();
+            HGWArt.Apply(panelImage, "ui_panel_9s_normal", Panel);
+
+            var illustrationRect = CreateRect("EventIllustrationSlot", rightPanel, new Vector2(500, 196));
+            Anchor(illustrationRect, new Vector2(0, 1), new Vector2(0, 1), new Vector2(10, -10));
+            eventIllustration = illustrationRect.gameObject.AddComponent<HGWIllustrationSlot>();
+            eventIllustration.Clear();
 
             eventTitleText = CreateText(rightPanel, "事件详情", 28, 48, 480, TextAnchor.MiddleLeft, Gold);
-            PositionInPanel(eventTitleText.rectTransform, 25, -32);
+            PositionInPanel(eventTitleText.rectTransform, 25, -208);
             eventDescriptionText = CreateText(rightPanel, "点击地图上的事件标记。", 17, 110, 480, TextAnchor.UpperLeft, TextColor);
-            PositionInPanel(eventDescriptionText.rectTransform, 25, -105);
+            PositionInPanel(eventDescriptionText.rectTransform, 25, -264);
             eventMetaText = CreateText(rightPanel, string.Empty, 16, 54, 480, TextAnchor.UpperLeft, Muted);
-            PositionInPanel(eventMetaText.rectTransform, 25, -224);
+            PositionInPanel(eventMetaText.rectTransform, 25, -378);
 
             timelineTitleText = CreateText(rightPanel, "行动序列", 20, 34, 470, TextAnchor.MiddleLeft, TextColor);
-            PositionInPanel(timelineTitleText.rectTransform, 25, -292);
+            PositionInPanel(timelineTitleText.rectTransform, 25, -438);
             BuildTimeline(rightPanel);
 
             var executeButton = CreateButton(rightPanel, "执行下一行动", ExecuteNextAction, new Vector2(210, 44), Gold);
-            PositionInPanel(executeButton.GetComponent<RectTransform>(), 25, -545);
+            PositionInPanel(executeButton.GetComponent<RectTransform>(), 25, -688);
             var clearButton = CreateButton(rightPanel, "清空计划", ClearPlan, new Vector2(120, 44), Navy);
-            PositionInPanel(clearButton.GetComponent<RectTransform>(), 250, -545);
+            PositionInPanel(clearButton.GetComponent<RectTransform>(), 250, -688);
             var dayButton = CreateButton(rightPanel, "进入下一日", AdvanceDay, new Vector2(140, 44), Navy);
-            PositionInPanel(dayButton.GetComponent<RectTransform>(), 380, -545);
+            PositionInPanel(dayButton.GetComponent<RectTransform>(), 380, -688);
 
             statusText = CreateText(canvasObject.transform, string.Empty, 18, 52, 980, TextAnchor.MiddleCenter, Muted);
             Anchor(statusText.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 28));
@@ -177,7 +189,7 @@ namespace HGW.ChallengeUI
 
         private void BuildTimeline(Transform panel)
         {
-            var y = -338f;
+            var y = -478f;
             for (var actorIndex = 0; actorIndex < 2; actorIndex++)
             {
                 var actor = actorIndex == 0 ? ActorRole.Master : ActorRole.Servant;
@@ -191,7 +203,7 @@ namespace HGW.ChallengeUI
                         label,
                         () => SelectSlot(capturedActor, capturedSlot),
                         new Vector2(92, 42),
-                        new Color(0.16f, 0.18f, 0.22f, 1f));
+                        HGWPalette.Ink800);
                     PositionInPanel(button.GetComponent<RectTransform>(), 25 + (slot - 1) * 95, y - actorIndex * 52);
                     timelineTexts.Add(button.GetComponentInChildren<Text>());
                 }
@@ -206,7 +218,11 @@ namespace HGW.ChallengeUI
             rect.anchorMin = Vector2.zero;
             rect.anchorMax = Vector2.one;
             rect.offsetMin = rect.offsetMax = Vector2.zero;
-            setupOverlay.GetComponent<Image>().color = new Color(0.015f, 0.02f, 0.03f, 0.97f);
+            setupOverlay.GetComponent<Image>().color = new Color(
+                HGWPalette.Ink900.r,
+                HGWPalette.Ink900.g,
+                HGWPalette.Ink900.b,
+                0.97f);
 
             var title = CreateText(setupOverlay.transform, "Saber 挑战  ·  亚瑟王与圆桌骑士", 32, 60, 1000, TextAnchor.MiddleCenter, Gold);
             Anchor(title.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -80));
@@ -230,8 +246,9 @@ namespace HGW.ChallengeUI
                     $"圣遗物轮廓 {index + 1}",
                     () => SelectRelic(captured),
                     new Vector2(290, 88),
-                    new Color(0.18f, 0.16f, 0.14f, 1f));
+                    HGWPalette.Ink700);
                 Anchor(relic.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2((index - 1) * 320, 100));
+                AddButtonIcon(relic, RelicIcon(index));
             }
 
             for (var index = 0; index < 3; index++)
@@ -242,8 +259,9 @@ namespace HGW.ChallengeUI
                     $"召唤地点 {index + 1}",
                     () => SelectSite(captured),
                     new Vector2(290, 70),
-                    new Color(0.10f, 0.18f, 0.24f, 1f));
+                    HGWPalette.Ink600);
                 Anchor(site.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2((index - 1) * 320, -20));
+                AddButtonIcon(site, SiteIcon(index));
             }
 
             confirmSetupButton = CreateButton(
@@ -617,6 +635,7 @@ private void ResolveMapEvent(MapEventState mapEvent, bool joint)
                 eventTitleText.text = "事件详情";
                 eventDescriptionText.text = "点击地图事件查看内容；先选择左侧或本面板的行动槽，再点击事件进行安排。";
                 eventMetaText.text = "行动槽决定主角与英灵的执行顺序。相同序号选择同一事件会形成联合行动。";
+                eventIllustration.Show("special", 1, "圣杯挑战 · 选择地图事件");
                 return;
             }
             eventTitleText.text = selectedEvent.Title;
@@ -624,6 +643,7 @@ private void ResolveMapEvent(MapEventState mapEvent, bool joint)
             eventMetaText.text =
                 $"类型：{EventLabel(selectedEvent.Type)}　状态：{(selectedEvent.IsUsed ? "已处理" : "可处理")}\n" +
                 $"莫德雷德线索：{run.MordredClues} / 2";
+            ShowEventIllustration(selectedEvent);
         }
 
         private void UpdateTimeline()
@@ -724,11 +744,30 @@ private void SetMarkersVisible(bool visible)
         {
             var rect = CreateRect(label, parent, size);
             var image = rect.gameObject.AddComponent<Image>();
-            image.color = color;
+            var primary = color == Gold;
+            HGWArt.Apply(
+                image,
+                primary ? "ui_btn_primary_9s_normal" : "ui_btn_secondary_9s_normal",
+                color);
             var button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = image;
             button.onClick.AddListener(action);
-            var text = CreateText(rect, label, 17, size.y, size.x, TextAnchor.MiddleCenter, TextColor);
+            var colors = button.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = HGWPalette.Select;
+            colors.pressedColor = HGWPalette.GoldDeep;
+            colors.selectedColor = HGWPalette.Select;
+            colors.disabledColor = HGWPalette.TextDis;
+            colors.colorMultiplier = 1f;
+            button.colors = colors;
+            var text = CreateText(
+                rect,
+                label,
+                17,
+                size.y,
+                size.x,
+                TextAnchor.MiddleCenter,
+                primary ? HGWPalette.Ink900 : TextColor);
             text.rectTransform.anchorMin = Vector2.zero;
             text.rectTransform.anchorMax = Vector2.one;
             text.rectTransform.offsetMin = Vector2.zero;
@@ -736,10 +775,50 @@ private void SetMarkersVisible(bool visible)
             return button;
         }
 
-        private static GameObject CreateBlock(string name, Vector3 position, Vector3 scale, Color color)
+        private static void AddButtonIcon(Button button, string iconName)
+        {
+            var iconRect = CreateRect(
+                "Icon",
+                button.transform,
+                new Vector2(46f, 46f));
+            Anchor(iconRect, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(14f, 0f));
+            var icon = iconRect.gameObject.AddComponent<Image>();
+            HGWArt.ApplyIcon(icon, iconName, HGWPalette.Gold);
+            icon.raycastTarget = false;
+
+            var text = button.GetComponentInChildren<Text>();
+            if (text != null)
+            {
+                text.rectTransform.offsetMin = new Vector2(66f, 0f);
+                text.alignment = TextAnchor.MiddleLeft;
+            }
+        }
+
+        private static string RelicIcon(int index)
+        {
+            switch (index)
+            {
+                case 0: return "prop_relic_sword_icon";
+                case 1: return "prop_relic_cup_icon";
+                default: return "prop_relic_spear_icon";
+            }
+        }
+
+        private static string SiteIcon(int index)
+        {
+            switch (index)
+            {
+                case 0: return "ui_icon_church";
+                case 1: return "ui_icon_staff";
+                default: return "ui_icon_boss";
+            }
+        }
+
+        private GameObject CreateBlock(string name, Vector3 position, Vector3 scale, Color color)
         {
             var block = GameObject.CreatePrimitive(PrimitiveType.Cube);
             block.name = name;
+            block.transform.SetParent(worldRoot.transform, false);
             block.transform.position = position;
             block.transform.localScale = scale;
             block.GetComponent<Renderer>().material = MakeMaterial(color);
@@ -825,14 +904,53 @@ private static string MarkerCode(MapEventState mapEvent)
         {
             switch (type)
             {
-                case MapEventType.Combat: return new Color(0.72f, 0.30f, 0.20f, 1f);
-                case MapEventType.Intel: return new Color(0.24f, 0.55f, 0.64f, 1f);
-                case MapEventType.Church: return new Color(0.62f, 0.50f, 0.20f, 1f);
-                case MapEventType.Special: return new Color(0.55f, 0.38f, 0.70f, 1f);
-                case MapEventType.MordredChallenge: return new Color(0.75f, 0.18f, 0.22f, 1f);
-                case MapEventType.Boss: return new Color(0.92f, 0.58f, 0.20f, 1f);
+                case MapEventType.Combat: return HGWPalette.Ember;
+                case MapEventType.Intel: return HGWPalette.Teal;
+                case MapEventType.Church: return HGWPalette.Gold;
+                case MapEventType.Special: return HGWPalette.Violet;
+                case MapEventType.MordredChallenge: return HGWPalette.Crimson;
+                case MapEventType.Boss: return HGWPalette.FxBeam;
                 default: return Gold;
             }
+        }
+
+        private void ShowEventIllustration(MapEventState mapEvent)
+        {
+            var caption = $"{EventLabel(mapEvent.Type)} · {mapEvent.Title}";
+            switch (mapEvent.Type)
+            {
+                case MapEventType.Combat:
+                    eventIllustration.Show("combat", EventVariant(mapEvent, 3), caption);
+                    break;
+                case MapEventType.Intel:
+                    eventIllustration.Show("intel", EventVariant(mapEvent, 2), caption);
+                    break;
+                case MapEventType.Church:
+                    eventIllustration.Show("church", EventVariant(mapEvent, 2), caption);
+                    break;
+                case MapEventType.Special:
+                    eventIllustration.Show("special", EventVariant(mapEvent, 2), caption);
+                    break;
+                case MapEventType.MordredChallenge:
+                    eventIllustration.Show("special", 2, caption);
+                    break;
+                case MapEventType.Boss:
+                    eventIllustration.Show("combat", 3, caption);
+                    break;
+                default:
+                    eventIllustration.Clear();
+                    break;
+            }
+        }
+
+        private static int EventVariant(MapEventState mapEvent, int count)
+        {
+            var hash = 17;
+            for (var index = 0; index < mapEvent.Id.Length; index++)
+            {
+                hash = unchecked(hash * 31 + mapEvent.Id[index]);
+            }
+            return 1 + Mathf.Abs(hash % Mathf.Max(1, count));
         }
 
         private static void EnsureEventSystem()
