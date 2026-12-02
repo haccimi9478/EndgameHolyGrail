@@ -29,6 +29,23 @@ namespace HGW.Challenge
             };
         }
 
+        public static List<MapEventState> CreateSaberDayEvents(
+            ChallengeRunState run,
+            SeededRandomSource random)
+        {
+            if (run.Day >= ChallengeRunState.FinalDay)
+            {
+                return new List<MapEventState> { CreateBossEvent() };
+            }
+
+            var events = CreateDailyEvents(run.Day, random);
+            if (run.MordredUnlocked && !run.MordredRecruited)
+            {
+                events.Add(CreateMordredChallenge());
+            }
+            return events;
+        }
+
         public static List<MapEventState> CreateDailyEvents(
             int day,
             SeededRandomSource random)

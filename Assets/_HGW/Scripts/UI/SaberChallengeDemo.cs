@@ -5,6 +5,7 @@ using HGW.Core;
 using HGW.UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace HGW.ChallengeUI
@@ -26,6 +27,7 @@ namespace HGW.ChallengeUI
         private GameObject worldRoot;
         private Canvas canvas;
         private GameObject setupOverlay;
+        private GameObject challengeResultOverlay;
         private RectTransform markerRoot;
         private readonly List<EventMarkerView> markers = new List<EventMarkerView>();
         private readonly List<Text> timelineTexts = new List<Text>();
@@ -318,7 +320,7 @@ namespace HGW.ChallengeUI
 
         private void BeginDay()
         {
-            var events = ChallengeContentFactory.CreateDailyEvents(run.Day, random);
+            var events = ChallengeContentFactory.CreateSaberDayEvents(run, random);
             run.BeginDay(events);
             selectedEvent = null;
             selectedSlot = 0;
@@ -474,7 +476,7 @@ namespace HGW.ChallengeUI
             RefreshAll();
         }
 
-private void ExecuteNextAction()
+        private void ExecuteNextAction()
         {
             PlannedAction next = null;
             for (var slot = 1; slot <= ChallengeRunState.DailyActionSlots; slot++)
@@ -535,6 +537,7 @@ private void ExecuteNextAction()
             pendingBattleSlot = 0;
             tacticalBattleActive = false;
 
+            var rewards = GrantBattleRewards(combatEvent, success);
             if (success)
             {
                 run.SaintSand += random.NextInt(8, 18) + run.Day * 2;
@@ -543,11 +546,61 @@ private void ExecuteNextAction()
                 combatEvent.Id,
                 success,
                 string.Equals(reason, "ProtagonistRetreated", System.StringComparison.Ordinal));
+
+            if (combatEvent.Type == MapEventType.MordredChallenge && success)
+            {
+                run.MordredRecruited = true;
+            }
+
+            if (combatEvent.Type == MapEventType.Boss)
+            {
+                run.BossDefeated = success;
+                run.Phase = ChallengePhase.Completed;
+                SetMarkersVisible(false);
+                RefreshAll();
+                ShowChallengeResult(success);
+                return;
+            }
+
             ClearResolvedSlot(slot);
             statusText.text = success
-                ? $"战斗胜利：{combatEvent.Title}。魔力上限降低 10 点。"
+                ? $"战斗胜利：{combatEvent.Title}。魔力上限降低 10 点。{rewards}"
                 : $"战斗失败：{combatEvent.Title}。";
-            
+            RefreshAll();
+        }
+
+        private string GrantBattleRewards(MapEventState combatEvent, bool success)
+        {
+            if (!success || combatEvent.Type != MapEventType.Combat)
+            {
+                return string.Empty;
+            }
+
+            var reward = "获得圣砂。";
+            if (run.Day <= 3 && random.NextInt(0, 100) < 55)
+            {
+                run.DragonTeeth++;
+                reward += " 获得龙牙。";
+            }
+            if (run.Day >= 4)
+            {
+                if (random.NextInt(0, 100) < 35)
+                {
+                    run.Scrolls++;
+                    reward += " 获得密卷。";
+                }
+                if (random.NextInt(0, 100) < 35)
+                {
+                    run.Bones++;
+                    reward += " 获得枯骨。";
+                }
+            }
+            if (random.NextInt(0, 100) < 15)
+            {
+                run.Potions++;
+                reward += " 获得药剂。";
+            }
+            return reward;
         }
 
         private void ClearResolvedSlot(int slot)
@@ -556,7 +609,7 @@ private void ExecuteNextAction()
             run.TryClearSlot(ActorRole.Servant, slot);
         }
 
-private void ResolveMapEvent(MapEventState mapEvent, bool joint)
+        private void ResolveMapEvent(MapEventState mapEvent, bool joint)
         {
             if (mapEvent == null || mapEvent.IsUsed)
             {
@@ -586,9 +639,80 @@ private void ResolveMapEvent(MapEventState mapEvent, bool joint)
             }
 
             run.ResolveEvent(mapEvent.Id, success);
-            statusText.text = joint
-                ? $"联合行动结算：{mapEvent.Title} · 成功"
-                : $"{mapEvent.Title} · 成功";
+            var trialUnlocked = run.MordredUnlocked && !run.MordredRecruited &&
+                                run.AddDayEvent(ChallengeContentFactory.CreateMordredChallenge());
+            if (trialUnlocked)
+            {
+                RebuildMarkers();
+            }
+            statusText.text = trialUnlocked
+                ? "两条“骑士的不忠”线索已拼合。莫德雷德挑战已出现在地图中央。"
+                : joint
+                    ? $"联合行动结算：{mapEvent.Title} · 成功"
+                    : $"{mapEvent.Title} · 成功";
+        }
+
+        private void ShowChallengeResult(bool victory)
+        {
+            if (challengeResultOverlay != null)
+            {
+                return;
+            }
+
+            challengeResultOverlay = new GameObject(
+                "ChallengeResultOverlay",
+                typeof(RectTransform),
+                typeof(Image));
+            challengeResultOverlay.transform.SetParent(canvas.transform, false);
+            var overlayRect = challengeResultOverlay.GetComponent<RectTransform>();
+            overlayRect.anchorMin = Vector2.zero;
+            overlayRect.anchorMax = Vector2.one;
+            overlayRect.offsetMin = overlayRect.offsetMax = Vector2.zero;
+            challengeResultOverlay.GetComponent<Image>().color = new Color(
+                HGWPalette.Ink900.r,
+                HGWPalette.Ink900.g,
+                HGWPalette.Ink900.b,
+                0.96f);
+
+            var panel = CreateRect("ResultPanel", challengeResultOverlay.transform, new Vector2(760, 460));
+            Anchor(panel, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero);
+            var panelImage = panel.gameObject.AddComponent<Image>();
+            HGWArt.Apply(panelImage, "ui_panel_9s_lit", HGWPalette.Ink700);
+
+            var title = CreateText(
+                panel,
+                victory ? "王座讨伐完成" : "挑战终止",
+                38,
+                70,
+                680,
+                TextAnchor.MiddleCenter,
+                victory ? HGWPalette.Gold : HGWPalette.Crimson);
+            Anchor(title.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -72));
+            title.fontStyle = FontStyle.Bold;
+
+            var body = victory
+                ? "亚瑟王与圆桌骑士的封锁已被打破。\n" +
+                  (run.MordredRecruited
+                      ? "莫德雷德在决战中叛离王座，成为挑战者的同伴。"
+                      : "莫德雷德没有加入，但你仍凭自身力量抵达了王座。")
+                : "主角在决战中倒下，灰烬城的轮回重新开始。";
+            var summary = CreateText(
+                panel,
+                body,
+                20,
+                130,
+                650,
+                TextAnchor.MiddleCenter,
+                HGWPalette.TextHi);
+            Anchor(summary.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, 15));
+
+            var restart = CreateButton(
+                panel,
+                "重新开始挑战",
+                () => SceneManager.LoadScene("GameBoard"),
+                new Vector2(260, 56),
+                HGWPalette.Gold);
+            Anchor(restart.GetComponent<RectTransform>(), new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 55));
         }
 
         private void ClearPlan()
@@ -676,7 +800,7 @@ private void ResolveMapEvent(MapEventState mapEvent, bool joint)
             }
         }
 
-private void SetMarkersVisible(bool visible)
+        private void SetMarkersVisible(bool visible)
         {
             for (var index = 0; index < markers.Count; index++)
             {
@@ -884,7 +1008,7 @@ private void SetMarkersVisible(bool visible)
             }
         }
 
-private static string MarkerCode(MapEventState mapEvent)
+        private static string MarkerCode(MapEventState mapEvent)
         {
             var suffix = mapEvent.Id.Substring(mapEvent.Id.Length - 1);
             switch (mapEvent.Type)

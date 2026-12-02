@@ -148,6 +148,17 @@ namespace HGW.Challenge
             return null;
         }
 
+        public bool AddDayEvent(MapEventState mapEvent)
+        {
+            if (mapEvent == null || FindEvent(mapEvent.Id) != null)
+            {
+                return false;
+            }
+
+            dayEvents.Add(mapEvent);
+            return true;
+        }
+
         public bool TryAssign(ActorRole actor, int slot, string eventId, out string reason)
         {
             reason = string.Empty;

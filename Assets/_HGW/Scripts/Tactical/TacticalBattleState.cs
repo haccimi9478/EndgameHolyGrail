@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using HGW.Challenge;
+using UnityEngine;
 
 namespace HGW.Tactical
 {
@@ -14,8 +15,18 @@ namespace HGW.Tactical
     {
         None,
         EnemiesDefeated,
+        BossDefeated,
+        MordredBarBroken,
+        MordredSurvived,
         ProtagonistRetreated,
         RoundLimit
+    }
+
+    public enum BattleScenarioType
+    {
+        Standard,
+        MordredTrial,
+        SaberFinal
     }
 
     [Serializable]
@@ -49,6 +60,12 @@ namespace HGW.Tactical
         public int AttackRange { get; }
         public int MoveDistance { get; }
         public bool IsProtagonist { get; }
+        public bool IsBoss { get; }
+        public bool IsKnight { get; }
+        public int InitialHealthBars { get; }
+        public int HealthBars { get; private set; }
+        public int Shield { get; private set; }
+        public int DamageReduction { get; set; }
         public bool IsAlive => Health > 0;
         public bool HasMoved { get; private set; }
         public bool HasAttacked { get; private set; }
@@ -62,7 +79,10 @@ namespace HGW.Tactical
             int attack,
             int attackRange,
             int moveDistance,
-            bool isProtagonist = false)
+            bool isProtagonist = false,
+            int healthBars = 1,
+            bool isBoss = false,
+            bool isKnight = false)
         {
             Id = id;
             DisplayName = displayName;
@@ -74,11 +94,49 @@ namespace HGW.Tactical
             AttackRange = attackRange;
             MoveDistance = moveDistance;
             IsProtagonist = isProtagonist;
+            InitialHealthBars = Math.Max(1, healthBars);
+            HealthBars = InitialHealthBars;
+            IsBoss = isBoss;
+            IsKnight = isKnight;
         }
 
-        public void TakeDamage(int amount)
+        public int TakeDamage(int amount)
         {
-            Health = Math.Max(0, Health - Math.Max(0, amount));
+            if (!IsAlive)
+            {
+                return 0;
+            }
+
+            var incoming = Math.Max(0, amount - Math.Max(0, DamageReduction));
+            var absorbed = Math.Min(Shield, incoming);
+            Shield -= absorbed;
+            incoming -= absorbed;
+            if (incoming <= 0)
+            {
+                return absorbed;
+            }
+
+            var before = Health;
+            Health = Math.Max(0, Health - incoming);
+            if (Health == 0 && HealthBars > 1)
+            {
+                HealthBars--;
+                Health = MaxHealth;
+            }
+            return absorbed + before - Health;
+        }
+
+        public void AddShield(int amount)
+        {
+            Shield = Math.Max(0, Shield + Math.Max(0, amount));
+        }
+
+        public void Heal(int amount)
+        {
+            if (IsAlive)
+            {
+                Health = Math.Min(MaxHealth, Health + Math.Max(0, amount));
+            }
         }
 
         public bool TryMove(GridPosition target)
@@ -99,7 +157,12 @@ namespace HGW.Tactical
             {
                 return false;
             }
-            target.TakeDamage(Attack);
+            var damage = Attack;
+            if (Id == "mordred_ally" && target.IsKnight)
+            {
+                damage = Mathf.CeilToInt(damage * 1.2f);
+            }
+            target.TakeDamage(damage);
             HasAttacked = true;
             return true;
         }
@@ -114,20 +177,34 @@ namespace HGW.Tactical
     public sealed class TacticalBattleState
     {
         public const int BoardSize = 8;
+        public const int BossChargeTurns = 3;
 
         private readonly List<BattleUnitState> allies = new List<BattleUnitState>();
         private readonly List<BattleUnitState> enemies = new List<BattleUnitState>();
+        private readonly HashSet<GridPosition> covers = new HashSet<GridPosition>();
 
         public int Round { get; private set; } = 1;
         public int MaxRounds { get; }
+        public BattleScenarioType Scenario { get; }
         public bool IsFinished { get; private set; }
         public BattleEndReason EndReason { get; private set; }
+        public bool PlayerWon =>
+            EndReason == BattleEndReason.EnemiesDefeated ||
+            EndReason == BattleEndReason.BossDefeated ||
+            EndReason == BattleEndReason.MordredBarBroken ||
+            EndReason == BattleEndReason.MordredSurvived;
+        public bool DeploymentComplete { get; private set; } = true;
+        public int BossCharge { get; private set; }
         public IReadOnlyList<BattleUnitState> Allies => allies;
         public IReadOnlyList<BattleUnitState> Enemies => enemies;
+        public IReadOnlyCollection<GridPosition> Covers => covers;
 
-        public TacticalBattleState(int maxRounds = 8)
+        public TacticalBattleState(
+            int maxRounds = 8,
+            BattleScenarioType scenario = BattleScenarioType.Standard)
         {
             MaxRounds = maxRounds;
+            Scenario = scenario;
         }
 
         public void AddUnit(BattleUnitState unit)
@@ -140,6 +217,54 @@ namespace HGW.Tactical
             {
                 enemies.Add(unit);
             }
+        }
+
+        public void BeginDeployment()
+        {
+            DeploymentComplete = false;
+        }
+
+        public bool CompleteDeployment()
+        {
+            if (DeploymentComplete || IsFinished)
+            {
+                return false;
+            }
+
+            DeploymentComplete = true;
+            for (var index = 0; index < allies.Count; index++)
+            {
+                allies[index].ResetTurn();
+            }
+            return true;
+        }
+
+        public bool TryDeploy(BattleUnitState unit, GridPosition target)
+        {
+            if (DeploymentComplete || IsFinished || unit == null ||
+                unit.Team != BattleTeam.Ally || !unit.IsAlive ||
+                target.X < 0 || target.X > 1 ||
+                !IsInsideBoard(target) || IsOccupied(target, unit) || IsCover(target))
+            {
+                return false;
+            }
+
+            unit.Position = target;
+            unit.ResetTurn();
+            return true;
+        }
+
+        public void AddCover(GridPosition position)
+        {
+            if (IsInsideBoard(position) && !IsOccupied(position))
+            {
+                covers.Add(position);
+            }
+        }
+
+        public bool IsCover(GridPosition position)
+        {
+            return covers.Contains(position);
         }
 
         public bool IsInsideBoard(GridPosition position)
@@ -171,7 +296,8 @@ namespace HGW.Tactical
 
         public bool TryMove(BattleUnitState unit, GridPosition target)
         {
-            if (IsFinished || unit == null || !unit.IsAlive || !IsInsideBoard(target) || IsOccupied(target, unit))
+            if (IsFinished || !DeploymentComplete || unit == null || !unit.IsAlive ||
+                !IsInsideBoard(target) || IsOccupied(target, unit) || IsCover(target))
             {
                 return false;
             }
@@ -184,6 +310,7 @@ namespace HGW.Tactical
             {
                 return false;
             }
+            RefreshBossLinks();
             var success = attacker.TryAttack(target);
             EvaluateBattleEnd();
             return success;
@@ -191,11 +318,12 @@ namespace HGW.Tactical
 
         public void EndPlayerTurn()
         {
-            if (IsFinished)
+            if (IsFinished || !DeploymentComplete)
             {
                 return;
             }
 
+            RefreshBossLinks();
             foreach (var enemy in enemies)
             {
                 if (!enemy.IsAlive)
@@ -203,25 +331,26 @@ namespace HGW.Tactical
                     continue;
                 }
 
-                var target = FindEnemyTarget(enemy, Math.Max(enemy.MoveDistance, enemy.AttackRange));
-                if (target == null)
+                if (enemy.Id == "arthur")
                 {
+                    PerformArthurTurn(enemy);
                     continue;
                 }
 
-                if (enemy.Position.ManhattanDistance(target.Position) > enemy.AttackRange && !enemy.HasMoved)
+                if (enemy.Id == "gawain" && Round % 2 == 0)
                 {
-                    var next = StepToward(enemy.Position, target.Position);
-                    if (IsInsideBoard(next) && !IsOccupied(next, enemy))
-                    {
-                        enemy.TryMove(next);
-                    }
+                    HealLivingEnemies(12);
+                }
+                if (enemy.Id == "agravain" && Round % 2 == 1)
+                {
+                    ShieldLivingEnemies(10);
+                }
+                if (enemy.Id == "lancelot")
+                {
+                    PerformLancelotBurst(enemy);
                 }
 
-                if (enemy.Position.ManhattanDistance(target.Position) <= enemy.AttackRange)
-                {
-                    enemy.TryAttack(target);
-                }
+                PerformStandardEnemyTurn(enemy);
             }
 
             EvaluateBattleEnd();
@@ -232,13 +361,177 @@ namespace HGW.Tactical
 
             if (Round >= MaxRounds)
             {
-                Finish(BattleEndReason.RoundLimit);
+                Finish(Scenario == BattleScenarioType.MordredTrial
+                    ? BattleEndReason.MordredSurvived
+                    : BattleEndReason.RoundLimit);
                 return;
             }
 
             Round++;
+            BossCharge = Math.Min(BossCharge, BossChargeTurns);
             for (var index = 0; index < allies.Count; index++) allies[index].ResetTurn();
             for (var index = 0; index < enemies.Count; index++) enemies[index].ResetTurn();
+        }
+
+        private void PerformStandardEnemyTurn(BattleUnitState enemy)
+        {
+            var target = FindEnemyTarget(enemy, Math.Max(enemy.MoveDistance, enemy.AttackRange));
+            if (target == null)
+            {
+                return;
+            }
+
+            if (enemy.Position.ManhattanDistance(target.Position) > enemy.AttackRange && !enemy.HasMoved)
+            {
+                var next = StepToward(enemy.Position, target.Position);
+                if (IsInsideBoard(next) && !IsOccupied(next, enemy) && !IsCover(next))
+                {
+                    enemy.TryMove(next);
+                }
+            }
+
+            if (enemy.Position.ManhattanDistance(target.Position) <= enemy.AttackRange)
+            {
+                enemy.TryAttack(target);
+            }
+        }
+
+        private void PerformArthurTurn(BattleUnitState arthur)
+        {
+            if (BossCharge < BossChargeTurns)
+            {
+                BossCharge++;
+            }
+
+            if (BossCharge >= BossChargeTurns)
+            {
+                ExecuteArthurBeam(arthur);
+                BossCharge = 0;
+                return;
+            }
+
+            PerformStandardEnemyTurn(arthur);
+        }
+
+        private void ExecuteArthurBeam(BattleUnitState arthur)
+        {
+            var target = FindEnemyTarget(arthur, BoardSize);
+            if (target == null)
+            {
+                return;
+            }
+
+            var useColumn = Math.Abs(target.Position.X - arthur.Position.X) >=
+                            Math.Abs(target.Position.Y - arthur.Position.Y);
+            foreach (var ally in allies)
+            {
+                if (!ally.IsAlive)
+                {
+                    continue;
+                }
+
+                var onBeam = useColumn
+                    ? ally.Position.X == target.Position.X
+                    : ally.Position.Y == target.Position.Y;
+                if (!onBeam)
+                {
+                    continue;
+                }
+
+                if (ConsumeCoverBetween(arthur.Position, ally.Position))
+                {
+                    continue;
+                }
+                ally.TakeDamage(55);
+            }
+        }
+
+        private void PerformLancelotBurst(BattleUnitState lancelot)
+        {
+            foreach (var ally in allies)
+            {
+                if (ally.IsAlive && lancelot.Position.ManhattanDistance(ally.Position) <= 2)
+                {
+                    ally.TakeDamage(12);
+                }
+            }
+        }
+
+        private void HealLivingEnemies(int amount)
+        {
+            foreach (var enemy in enemies)
+            {
+                if (enemy.IsAlive)
+                {
+                    enemy.Heal(amount);
+                }
+            }
+        }
+
+        private void ShieldLivingEnemies(int amount)
+        {
+            foreach (var enemy in enemies)
+            {
+                if (enemy.IsAlive)
+                {
+                    enemy.AddShield(amount);
+                }
+            }
+        }
+
+        private void RefreshBossLinks()
+        {
+            foreach (var enemy in enemies)
+            {
+                if (!enemy.IsBoss)
+                {
+                    continue;
+                }
+
+                var linkedKnights = 0;
+                foreach (var knight in enemies)
+                {
+                    if (knight.IsAlive && knight.IsKnight &&
+                        enemy.Position.ManhattanDistance(knight.Position) <= 2)
+                    {
+                        linkedKnights++;
+                    }
+                }
+
+                enemy.DamageReduction = Math.Min(60, linkedKnights * 20);
+            }
+        }
+
+        private bool ConsumeCoverBetween(GridPosition from, GridPosition to)
+        {
+            if (from.X == to.X)
+            {
+                var start = Math.Min(from.Y, to.Y) + 1;
+                var end = Math.Max(from.Y, to.Y);
+                for (var y = start; y < end; y++)
+                {
+                    var position = new GridPosition(from.X, y);
+                    if (covers.Remove(position))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            if (from.Y == to.Y)
+            {
+                var start = Math.Min(from.X, to.X) + 1;
+                var end = Math.Max(from.X, to.X);
+                for (var x = start; x < end; x++)
+                {
+                    var position = new GridPosition(x, from.Y);
+                    if (covers.Remove(position))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         private BattleUnitState FindEnemyTarget(BattleUnitState enemy, int searchRange)
@@ -309,14 +602,41 @@ namespace HGW.Tactical
                 }
             }
 
-            foreach (var enemy in enemies)
+            if (Scenario == BattleScenarioType.MordredTrial)
             {
-                if (enemy.IsAlive)
+                foreach (var enemy in enemies)
                 {
-                    return;
+                    if (enemy.Id == "mordred" && enemy.HealthBars < enemy.InitialHealthBars)
+                    {
+                        Finish(BattleEndReason.MordredBarBroken);
+                        return;
+                    }
                 }
             }
-            Finish(BattleEndReason.EnemiesDefeated);
+
+            var bossAlive = false;
+            var hasBoss = false;
+            var enemyAlive = false;
+            foreach (var enemy in enemies)
+            {
+                enemyAlive |= enemy.IsAlive;
+                if (enemy.IsBoss)
+                {
+                    hasBoss = true;
+                    bossAlive |= enemy.IsAlive;
+                }
+            }
+
+            if (hasBoss && !bossAlive)
+            {
+                Finish(BattleEndReason.BossDefeated);
+                return;
+            }
+
+            if (!enemyAlive)
+            {
+                Finish(BattleEndReason.EnemiesDefeated);
+            }
         }
 
         private void Finish(BattleEndReason reason)

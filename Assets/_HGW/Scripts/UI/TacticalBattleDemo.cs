@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using HGW.Challenge;
 using HGW.Tactical;
 using HGW.UI;
@@ -41,13 +42,18 @@ namespace HGW.ChallengeUI
         private Text roundText;
         private Text selectedText;
         private Text logText;
+        private Button actionButton;
+        private Text actionButtonText;
         private readonly Renderer[,] tileRenderers = new Renderer[TacticalBattleState.BoardSize, TacticalBattleState.BoardSize];
         private readonly SpriteRenderer[,] tileOverlays = new SpriteRenderer[TacticalBattleState.BoardSize, TacticalBattleState.BoardSize];
         private readonly TextMesh[,] tileLabels = new TextMesh[TacticalBattleState.BoardSize, TacticalBattleState.BoardSize];
+        private readonly Dictionary<GridPosition, GameObject> coverObjects =
+            new Dictionary<GridPosition, GameObject>();
         private Sprite tileIdleSprite;
         private Sprite tileMoveSprite;
         private Sprite tileSelectSprite;
         private Sprite tileThreatSprite;
+        private Sprite tileBlockedSprite;
 
         public void Initialize(
             Canvas canvas,
@@ -70,6 +76,13 @@ namespace HGW.ChallengeUI
             BuildWorldArena();
             BuildHud();
             CreateBattle();
+            BuildCoverVisuals();
+            if (!battle.DeploymentComplete)
+            {
+                logText.text = battle.Scenario == BattleScenarioType.SaberFinal
+                    ? "决战部署阶段。选择友军并放到左侧两列。深红地格为敌方威胁，王炮每三回合贯穿一行或一列。"
+                    : "部署阶段。选择友军并放到左侧两列空格，随后点击“开始战斗”。";
+            }
             Refresh();
         }
 
@@ -106,6 +119,7 @@ namespace HGW.ChallengeUI
             tileMoveSprite = HGWArt.Get("ui_tile_move");
             tileSelectSprite = HGWArt.Get("ui_tile_select");
             tileThreatSprite = HGWArt.Get("ui_tile_threat");
+            tileBlockedSprite = HGWArt.Get("ui_tile_blocked");
 
             for (var y = 0; y < TacticalBattleState.BoardSize; y++)
             {
@@ -186,22 +200,29 @@ namespace HGW.ChallengeUI
             logText = CreateText(sidePanel, "点选友军，再点击地面格移动，或点击敌人发动攻击。\n暗红色为敌方下一回合威胁范围。", 17, 150, 430, TextAnchor.UpperLeft, Muted);
             Anchor(logText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(20, -195));
 
-            var endTurn = CreateButton(sidePanel, "结束回合", EndTurn, new Vector2(200, 54), HGWPalette.Gold);
-            Anchor(endTurn.GetComponent<RectTransform>(), new Vector2(0, 0), new Vector2(0, 0), new Vector2(20, 32));
+            actionButton = CreateButton(sidePanel, "开始战斗", EndTurn, new Vector2(200, 54), HGWPalette.Gold);
+            actionButtonText = actionButton.GetComponentInChildren<Text>();
+            Anchor(actionButton.GetComponent<RectTransform>(), new Vector2(0, 0), new Vector2(0, 0), new Vector2(20, 32));
             var retreat = CreateButton(sidePanel, "主角撤退", Retreat, new Vector2(180, 54), HGWPalette.DangerBg);
             Anchor(retreat.GetComponent<RectTransform>(), new Vector2(0, 0), new Vector2(0, 0), new Vector2(235, 32));
         }
 
         private void CreateBattle()
         {
-            battle = new TacticalBattleState(8);
-            battle.AddUnit(new BattleUnitState("master", "主角", BattleTeam.Ally, new GridPosition(1, 3), 120, 30, 3, 2, true));
-            battle.AddUnit(new BattleUnitState("servant", "英灵", BattleTeam.Ally, new GridPosition(1, 4), 160, 40, 2, 2));
-            battle.AddUnit(new BattleUnitState("enemy_melee", run.Day >= 4 ? "幻影剑士" : "敌对使魔", BattleTeam.Enemy, new GridPosition(6, 3), 100, 22, 1, 1));
-            battle.AddUnit(new BattleUnitState("enemy_ranged", run.Day >= 4 ? "幻影弓手" : "哨戒魔兽", BattleTeam.Enemy, new GridPosition(5, 5), 80, 18, 2, 1));
-            if (run.Day >= 4)
+            battle = SaberBattleFactory.Create(run, mapEvent);
+        }
+
+        private void BuildCoverVisuals()
+        {
+            coverObjects.Clear();
+            foreach (var position in battle.Covers)
             {
-                battle.AddUnit(new BattleUnitState("enemy_extra", "幻影枪兵", BattleTeam.Enemy, new GridPosition(6, 1), 115, 24, 2, 1));
+                var cover = CreateBlock(
+                    $"Cover_{position.X}_{position.Y}",
+                    ToWorld(position.X, position.Y, 0.32f),
+                    new Vector3(0.78f, 0.64f, 0.78f),
+                    HGWPalette.Ink400);
+                coverObjects[position] = cover;
             }
         }
 
@@ -243,7 +264,9 @@ namespace HGW.ChallengeUI
             if (unit != null && unit.Team == BattleTeam.Ally)
             {
                 selectedUnit = unit;
-                logText.text = $"已选择 {unit.DisplayName}。移动与攻击可以分别执行。";
+                logText.text = battle.DeploymentComplete
+                    ? $"已选择 {unit.DisplayName}。移动与攻击可以分别执行。"
+                    : $"已选择 {unit.DisplayName}。点击己方左侧两列的空格完成部署。";
                 Refresh();
                 return;
             }
@@ -251,6 +274,20 @@ namespace HGW.ChallengeUI
             if (selectedUnit == null)
             {
                 logText.text = "请先点选一名友军。";
+                return;
+            }
+
+            if (!battle.DeploymentComplete)
+            {
+                if (unit == null && battle.TryDeploy(selectedUnit, position))
+                {
+                    logText.text = $"{selectedUnit.DisplayName} 已部署到 ({x + 1}, {y + 1})。";
+                }
+                else
+                {
+                    logText.text = "部署阶段只能把友军放在左侧两列空格。";
+                }
+                Refresh();
                 return;
             }
 
@@ -278,6 +315,15 @@ namespace HGW.ChallengeUI
                 return;
             }
 
+            if (!battle.DeploymentComplete)
+            {
+                battle.CompleteDeployment();
+                selectedUnit = null;
+                logText.text = "部署完成。选择友军移动或攻击，然后结束回合。";
+                Refresh();
+                return;
+            }
+
             selectedUnit = null;
             battle.EndPlayerTurn();
             logText.text = battle.IsFinished
@@ -299,7 +345,7 @@ namespace HGW.ChallengeUI
         {
             if (battle != null && battle.IsFinished)
             {
-                Finish(battle.EndReason == BattleEndReason.EnemiesDefeated, battle.EndReason);
+                Finish(battle.PlayerWon, battle.EndReason);
             }
         }
 
@@ -330,8 +376,18 @@ namespace HGW.ChallengeUI
                 return;
             }
 
-            titleText.text = $"战术战斗  ·  {mapEvent.Title}";
+            titleText.text = $"{ScenarioLabel(battle.Scenario)}  ·  {mapEvent.Title}";
             roundText.text = $"回合 {battle.Round} / {battle.MaxRounds}　魔力上限 {run.EffectiveManaCap}";
+            if (battle.Scenario == BattleScenarioType.SaberFinal)
+            {
+                roundText.text += battle.BossCharge > 0
+                    ? $"　王炮蓄力 {battle.BossCharge}/{TacticalBattleState.BossChargeTurns}"
+                    : "　王炮待机";
+            }
+            if (actionButtonText != null)
+            {
+                actionButtonText.text = battle.DeploymentComplete ? "结束回合" : "开始战斗";
+            }
             var threats = BuildThreatGrid();
             for (var y = 0; y < TacticalBattleState.BoardSize; y++)
             {
@@ -341,7 +397,12 @@ namespace HGW.ChallengeUI
                     var unit = FindUnit(position);
                     var renderer = tileRenderers[x, y];
                     Sprite overlaySprite;
-                    if (unit != null && unit.IsAlive)
+                    if (battle.IsCover(position))
+                    {
+                        renderer.material.color = TileIdle;
+                        overlaySprite = tileBlockedSprite;
+                    }
+                    else if (unit != null && unit.IsAlive)
                     {
                         renderer.material.color = unit == selectedUnit ? TileSelect : TileIdle;
                         overlaySprite = unit == selectedUnit ? tileSelectSprite : tileIdleSprite;
@@ -362,11 +423,28 @@ namespace HGW.ChallengeUI
                     tileLabels[x, y].text = $"{(char)('A' + x)}{y + 1}";
                 }
             }
+            foreach (var pair in coverObjects)
+            {
+                pair.Value.SetActive(battle.IsCover(pair.Key));
+            }
 
             RefreshUnits();
-            selectedText.text = selectedUnit == null
-                ? "未选择奕子"
-                : $"{selectedUnit.DisplayName}\n生命 {selectedUnit.Health}/{selectedUnit.MaxHealth}\n攻击 {selectedUnit.Attack}　射程 {selectedUnit.AttackRange}\n移动 {selectedUnit.MoveDistance}　已移动 {(selectedUnit.HasMoved ? "是" : "否")}　已攻击 {(selectedUnit.HasAttacked ? "是" : "否")}";
+            if (!battle.DeploymentComplete)
+            {
+                selectedText.text = selectedUnit == null
+                    ? "部署阶段\n选择左侧友军，再点击左侧两列空格"
+                    : $"部署 {selectedUnit.DisplayName}\n点击左侧两列空格调整位置";
+            }
+            else
+            {
+                selectedText.text = selectedUnit == null
+                    ? "未选择奕子"
+                    : $"{selectedUnit.DisplayName}\n生命 {selectedUnit.Health}/{selectedUnit.MaxHealth}" +
+                      $"　护盾 {selectedUnit.Shield}\n血条 {selectedUnit.HealthBars}/{selectedUnit.InitialHealthBars}" +
+                      $"\n攻击 {selectedUnit.Attack}　射程 {selectedUnit.AttackRange}" +
+                      $"\n移动 {selectedUnit.MoveDistance}　已移动 {(selectedUnit.HasMoved ? "是" : "否")}" +
+                      $"　已攻击 {(selectedUnit.HasAttacked ? "是" : "否")}";
+            }
         }
 
         private void RefreshUnits()
@@ -473,6 +551,10 @@ namespace HGW.ChallengeUI
         private bool[,] BuildThreatGrid()
         {
             var threats = new bool[TacticalBattleState.BoardSize, TacticalBattleState.BoardSize];
+            if (!battle.DeploymentComplete)
+            {
+                return threats;
+            }
             foreach (var enemy in battle.Enemies)
             {
                 if (!enemy.IsAlive) continue;
@@ -539,9 +621,22 @@ namespace HGW.ChallengeUI
             switch (reason)
             {
                 case BattleEndReason.EnemiesDefeated: return "敌方全灭，战斗胜利。";
+                case BattleEndReason.BossDefeated: return "亚瑟王已倒下，王座讨伐完成。";
+                case BattleEndReason.MordredBarBroken: return "击破莫德雷德第一条生命，招募成立。";
+                case BattleEndReason.MordredSurvived: return "坚持五回合，莫德雷德承认了挑战者。";
                 case BattleEndReason.ProtagonistRetreated: return "主角重伤撤退。";
                 case BattleEndReason.RoundLimit: return "回合耗尽，事件失败。";
                 default: return "战斗结束。";
+            }
+        }
+
+        private static string ScenarioLabel(BattleScenarioType scenario)
+        {
+            switch (scenario)
+            {
+                case BattleScenarioType.MordredTrial: return "莫德雷德试探";
+                case BattleScenarioType.SaberFinal: return "圆桌王座决战";
+                default: return "战术战斗";
             }
         }
 

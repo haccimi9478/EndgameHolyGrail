@@ -1,4 +1,5 @@
 using HGW.Challenge;
+using HGW.Core;
 using HGW.Tactical;
 using NUnit.Framework;
 using UnityEngine;
@@ -90,6 +91,118 @@ namespace HGW.Tests
             Assert.That(battle.TryMove(protagonist, new GridPosition(2, 1)), Is.True);
             Assert.That(battle.TryAttack(protagonist, enemy), Is.True);
             Assert.That(enemy.Health, Is.EqualTo(30));
+        }
+
+        [Test]
+        public void FinalDayGeneratesOnlySaberBoss()
+        {
+            var run = ChallengeContentFactory.CreateSaberRun();
+            for (var day = 1; day < ChallengeRunState.FinalDay; day++)
+            {
+                run.EndDay();
+            }
+
+            var events = ChallengeContentFactory.CreateSaberDayEvents(
+                run,
+                new SeededRandomSource(7));
+
+            Assert.That(events, Has.Count.EqualTo(1));
+            Assert.That(events[0].Type, Is.EqualTo(MapEventType.Boss));
+            Assert.That(events[0].Id, Is.EqualTo("saber_boss"));
+        }
+
+        [Test]
+        public void UnlockedMordredAppearsInDailyEvents()
+        {
+            var run = ChallengeContentFactory.CreateSaberRun();
+            run.DiscoverMordredClue(3, 0.9f);
+            run.DiscoverMordredClue(3, 0.9f);
+
+            var events = ChallengeContentFactory.CreateSaberDayEvents(
+                run,
+                new SeededRandomSource(9));
+
+            Assert.That(run.MordredUnlocked, Is.True);
+            Assert.That(events.Exists(item => item.Type == MapEventType.MordredChallenge), Is.True);
+        }
+
+        [Test]
+        public void MordredBattleEndsAfterFirstHealthBar()
+        {
+            var run = ChallengeContentFactory.CreateSaberRun();
+            var battle = SaberBattleFactory.Create(run, ChallengeContentFactory.CreateMordredChallenge());
+            battle.CompleteDeployment();
+            BattleUnitState mordred = null;
+            foreach (var enemy in battle.Enemies)
+            {
+                if (enemy.Id == "mordred")
+                {
+                    mordred = enemy;
+                    break;
+                }
+            }
+            var attacker = new BattleUnitState(
+                "test_attacker",
+                "测试攻击者",
+                BattleTeam.Ally,
+                new GridPosition(4, 3),
+                100,
+                1000,
+                2,
+                1);
+            battle.AddUnit(attacker);
+
+            Assert.That(battle.TryAttack(attacker, mordred), Is.True);
+            Assert.That(battle.IsFinished, Is.True);
+            Assert.That(battle.EndReason, Is.EqualTo(BattleEndReason.MordredBarBroken));
+            Assert.That(battle.PlayerWon, Is.True);
+        }
+
+        [Test]
+        public void SaberBossGetsStackingKnightReduction()
+        {
+            var run = ChallengeContentFactory.CreateSaberRun();
+            var battle = SaberBattleFactory.Create(run, ChallengeContentFactory.CreateBossEvent());
+            battle.CompleteDeployment();
+            BattleUnitState arthur = null;
+            foreach (var enemy in battle.Enemies)
+            {
+                if (enemy.Id == "arthur")
+                {
+                    arthur = enemy;
+                    break;
+                }
+            }
+            var attacker = new BattleUnitState(
+                "test_attacker",
+                "测试攻击者",
+                BattleTeam.Ally,
+                new GridPosition(3, 4),
+                100,
+                100,
+                2,
+                1);
+            battle.AddUnit(attacker);
+
+            Assert.That(battle.TryAttack(attacker, arthur), Is.True);
+            Assert.That(arthur.DamageReduction, Is.EqualTo(60));
+            Assert.That(arthur.Health, Is.EqualTo(280));
+            Assert.That(arthur.HealthBars, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void DeploymentOnlyAllowsLeftTwoColumns()
+        {
+            var run = ChallengeContentFactory.CreateSaberRun();
+            var battle = SaberBattleFactory.Create(
+                run,
+                new MapEventState("combat", MapEventType.Combat, "战斗", "战斗", Vector2.zero));
+            var ally = battle.Allies[0];
+
+            Assert.That(battle.TryMove(ally, new GridPosition(2, 3)), Is.False);
+            Assert.That(battle.TryDeploy(ally, new GridPosition(2, 3)), Is.False);
+            Assert.That(battle.TryDeploy(ally, new GridPosition(0, 3)), Is.True);
+            Assert.That(ally.Position.X, Is.EqualTo(0));
         }
     }
 }
