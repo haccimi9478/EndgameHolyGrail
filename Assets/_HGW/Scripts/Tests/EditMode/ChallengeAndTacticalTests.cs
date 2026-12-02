@@ -204,5 +204,55 @@ namespace HGW.Tests
             Assert.That(battle.TryDeploy(ally, new GridPosition(0, 3)), Is.True);
             Assert.That(ally.Position.X, Is.EqualTo(0));
         }
+
+        [Test]
+        public void SkillConfigurationRespectsOneAndHalfManaBudget()
+        {
+            var loadout = new SkillLoadoutState(100, SaberSkillCatalog.All);
+
+            foreach (var definition in SaberSkillCatalog.All)
+            {
+                for (var count = 0; count < definition.MaxCopies; count++)
+                {
+                    loadout.TryChangeCount(definition.Id, 1, out _);
+                }
+            }
+
+            Assert.That(loadout.ConfiguredCost, Is.LessThanOrEqualTo(150));
+            Assert.That(loadout.IsValid, Is.True);
+            Assert.That(
+                loadout.TryChangeCount("saber_excalibur", 1, out var reason),
+                Is.False);
+            Assert.That(reason, Is.Not.Empty);
+        }
+
+        [Test]
+        public void ConfiguredSkillConsumesManaAndStartsCooldown()
+        {
+            var loadout = new SkillLoadoutState(100, SaberSkillCatalog.All);
+            Assert.That(loadout.TryChangeCount("master_missile", 1, out _), Is.True);
+            var battle = SaberBattleFactory.Create(
+                ChallengeContentFactory.CreateSaberRun(),
+                new MapEventState("combat", MapEventType.Combat, "战斗", "战斗", Vector2.zero));
+            battle.ConfigureSkillLoadout(loadout);
+            battle.CompleteDeployment();
+
+            var enemy = battle.Enemies[0];
+            enemy.Position = new GridPosition(3, 3);
+            var success = battle.TryUseSkill(0, enemy.Position, out var message);
+
+            Assert.That(success, Is.True, message);
+            Assert.That(battle.Mana, Is.EqualTo(88));
+            Assert.That(battle.SkillCardsUsedThisRound, Is.EqualTo(1));
+            Assert.That(battle.Skills[0].UsesRemaining, Is.EqualTo(0));
+            Assert.That(battle.Skills[0].CooldownRemaining, Is.EqualTo(2));
+            Assert.That(enemy.Health, Is.EqualTo(74));
+
+            battle.EndPlayerTurn();
+            Assert.That(battle.SkillCardsUsedThisRound, Is.EqualTo(0));
+            Assert.That(battle.Skills[0].CooldownRemaining, Is.EqualTo(1));
+            Assert.That(battle.Mana, Is.GreaterThan(88));
+            Assert.That(battle.Mana, Is.LessThanOrEqualTo(battle.MaxMana));
+        }
     }
 }

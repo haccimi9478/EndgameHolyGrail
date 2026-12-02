@@ -178,10 +178,13 @@ namespace HGW.Tactical
     {
         public const int BoardSize = 8;
         public const int BossChargeTurns = 3;
+        public const int MaxSkillCardsPerRound = 3;
+        public const int MaxNoblePhantasmEnergy = 100;
 
         private readonly List<BattleUnitState> allies = new List<BattleUnitState>();
         private readonly List<BattleUnitState> enemies = new List<BattleUnitState>();
         private readonly HashSet<GridPosition> covers = new HashSet<GridPosition>();
+        private readonly List<BattleSkillStack> skills = new List<BattleSkillStack>();
 
         public int Round { get; private set; } = 1;
         public int MaxRounds { get; }
@@ -195,9 +198,14 @@ namespace HGW.Tactical
             EndReason == BattleEndReason.MordredSurvived;
         public bool DeploymentComplete { get; private set; } = true;
         public int BossCharge { get; private set; }
+        public int MaxMana { get; private set; }
+        public int Mana { get; private set; }
+        public int SkillCardsUsedThisRound { get; private set; }
+        public int NoblePhantasmEnergy { get; private set; }
         public IReadOnlyList<BattleUnitState> Allies => allies;
         public IReadOnlyList<BattleUnitState> Enemies => enemies;
         public IReadOnlyCollection<GridPosition> Covers => covers;
+        public IReadOnlyList<BattleSkillStack> Skills => skills;
 
         public TacticalBattleState(
             int maxRounds = 8,
@@ -267,6 +275,130 @@ namespace HGW.Tactical
             return covers.Contains(position);
         }
 
+        public void ConfigureSkillLoadout(SkillLoadoutState loadout)
+        {
+            skills.Clear();
+            if (loadout != null)
+            {
+                skills.AddRange(loadout.BuildStacks());
+                MaxMana = loadout.BattleManaCap;
+            }
+            else
+            {
+                MaxMana = 0;
+            }
+            Mana = MaxMana;
+            SkillCardsUsedThisRound = 0;
+            NoblePhantasmEnergy = 0;
+        }
+
+        public bool TryUseSkill(int skillIndex, GridPosition targetPosition, out string message)
+        {
+            message = string.Empty;
+            if (IsFinished || !DeploymentComplete)
+            {
+                message = "当前阶段不能使用技能卡。";
+                return false;
+            }
+            if (skillIndex < 0 || skillIndex >= skills.Count)
+            {
+                message = "技能卡不存在。";
+                return false;
+            }
+            if (SkillCardsUsedThisRound >= MaxSkillCardsPerRound)
+            {
+                message = "本回合已经使用三张技能卡。";
+                return false;
+            }
+
+            var stack = skills[skillIndex];
+            var definition = stack.Definition;
+            if (stack.UsesRemaining <= 0)
+            {
+                message = "这组技能卡已经用完。";
+                return false;
+            }
+            if (stack.CooldownRemaining > 0)
+            {
+                message = $"技能冷却中，还需 {stack.CooldownRemaining} 回合。";
+                return false;
+            }
+            if (Mana < definition.ManaCost)
+            {
+                message = "战中魔力不足。";
+                return false;
+            }
+            if (definition.IsNoblePhantasm && NoblePhantasmEnergy < MaxNoblePhantasmEnergy)
+            {
+                message = $"宝具能量不足：{NoblePhantasmEnergy}/{MaxNoblePhantasmEnergy}。";
+                return false;
+            }
+
+            var actor = FindUnitById(definition.OwnerId);
+            if (actor == null || !actor.IsAlive)
+            {
+                message = "技能所属单位无法行动。";
+                return false;
+            }
+            var target = FindUnit(targetPosition);
+            if (definition.Target == BattleSkillTarget.Enemy)
+            {
+                if (target == null || target.Team != BattleTeam.Enemy ||
+                    actor.Position.ManhattanDistance(target.Position) > definition.Range)
+                {
+                    message = "目标不在技能范围内。";
+                    return false;
+                }
+            }
+            else if (definition.Target == BattleSkillTarget.Ally)
+            {
+                if (target == null || target.Team != BattleTeam.Ally ||
+                    actor.Position.ManhattanDistance(target.Position) > definition.Range)
+                {
+                    message = "必须选择范围内的友军。";
+                    return false;
+                }
+            }
+            else
+            {
+                if (target != null || !IsInsideBoard(targetPosition) ||
+                    IsCover(targetPosition) ||
+                    actor.Position.ManhattanDistance(targetPosition) > definition.MoveDistance)
+                {
+                    message = "必须选择技能范围内的空格。";
+                    return false;
+                }
+            }
+
+            Mana -= definition.ManaCost;
+            SkillCardsUsedThisRound++;
+            stack.Consume();
+            if (definition.IsNoblePhantasm)
+            {
+                NoblePhantasmEnergy = 0;
+            }
+
+            if (definition.Target == BattleSkillTarget.Enemy)
+            {
+                RefreshBossLinks();
+                var damage = target.TakeDamage(definition.Damage);
+                message = $"{definition.DisplayName}命中{target.DisplayName}，造成 {damage} 点伤害。";
+            }
+            else if (definition.Target == BattleSkillTarget.Ally)
+            {
+                target.AddShield(definition.ShieldAmount);
+                message = $"{definition.DisplayName}为{target.DisplayName}提供 {definition.ShieldAmount} 点护盾。";
+            }
+            else
+            {
+                actor.Position = targetPosition;
+                message = $"{actor.DisplayName}通过{definition.DisplayName}移动到 ({targetPosition.X + 1}, {targetPosition.Y + 1})。";
+            }
+
+            EvaluateBattleEnd();
+            return true;
+        }
+
         public bool IsInsideBoard(GridPosition position)
         {
             return position.X >= 0 && position.X < BoardSize &&
@@ -312,6 +444,17 @@ namespace HGW.Tactical
             }
             RefreshBossLinks();
             var success = attacker.TryAttack(target);
+            if (success)
+            {
+                if (attacker.Team == BattleTeam.Ally)
+                {
+                    AddNoblePhantasmEnergy(15);
+                }
+                else if (target.Team == BattleTeam.Ally)
+                {
+                    AddNoblePhantasmEnergy(8);
+                }
+            }
             EvaluateBattleEnd();
             return success;
         }
@@ -368,9 +511,23 @@ namespace HGW.Tactical
             }
 
             Round++;
+            SkillCardsUsedThisRound = 0;
+            var manaRestore = Mathf.CeilToInt(MaxMana * 0.1f);
+            Mana = Math.Min(MaxMana, Mana + manaRestore);
+            for (var index = 0; index < skills.Count; index++)
+            {
+                skills[index].TickCooldown();
+            }
             BossCharge = Math.Min(BossCharge, BossChargeTurns);
             for (var index = 0; index < allies.Count; index++) allies[index].ResetTurn();
             for (var index = 0; index < enemies.Count; index++) enemies[index].ResetTurn();
+        }
+
+        private void AddNoblePhantasmEnergy(int amount)
+        {
+            NoblePhantasmEnergy = Math.Min(
+                MaxNoblePhantasmEnergy,
+                NoblePhantasmEnergy + Math.Max(0, amount));
         }
 
         private void PerformStandardEnemyTurn(BattleUnitState enemy)
@@ -569,6 +726,44 @@ namespace HGW.Tactical
                 }
             }
             return false;
+        }
+
+        private BattleUnitState FindUnit(GridPosition position)
+        {
+            foreach (var ally in allies)
+            {
+                if (ally.IsAlive && ally.Position.X == position.X && ally.Position.Y == position.Y)
+                {
+                    return ally;
+                }
+            }
+            foreach (var enemy in enemies)
+            {
+                if (enemy.IsAlive && enemy.Position.X == position.X && enemy.Position.Y == position.Y)
+                {
+                    return enemy;
+                }
+            }
+            return null;
+        }
+
+        private BattleUnitState FindUnitById(string unitId)
+        {
+            foreach (var ally in allies)
+            {
+                if (ally.IsAlive && string.Equals(ally.Id, unitId, StringComparison.Ordinal))
+                {
+                    return ally;
+                }
+            }
+            foreach (var enemy in enemies)
+            {
+                if (enemy.IsAlive && string.Equals(enemy.Id, unitId, StringComparison.Ordinal))
+                {
+                    return enemy;
+                }
+            }
+            return null;
         }
 
         private static GridPosition StepToward(GridPosition from, GridPosition target)

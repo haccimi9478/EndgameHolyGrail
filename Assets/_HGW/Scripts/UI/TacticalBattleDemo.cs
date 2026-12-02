@@ -37,6 +37,7 @@ namespace HGW.ChallengeUI
         private MapEventState mapEvent;
         private Action<bool, string> completed;
         private bool active;
+        private bool skillConfigOpen;
 
         private Text titleText;
         private Text roundText;
@@ -44,6 +45,17 @@ namespace HGW.ChallengeUI
         private Text logText;
         private Button actionButton;
         private Text actionButtonText;
+        private GameObject skillConfigOverlay;
+        private GameObject skillBarRoot;
+        private SkillLoadoutState skillLoadout;
+        private Text skillBudgetText;
+        private Text skillValidationText;
+        private Button loadoutConfirmButton;
+        private readonly Dictionary<string, Text> skillCountTexts =
+            new Dictionary<string, Text>(StringComparer.Ordinal);
+        private readonly List<Button> skillButtons = new List<Button>();
+        private readonly List<Text> skillButtonTexts = new List<Text>();
+        private int selectedSkillIndex = -1;
         private readonly Renderer[,] tileRenderers = new Renderer[TacticalBattleState.BoardSize, TacticalBattleState.BoardSize];
         private readonly SpriteRenderer[,] tileOverlays = new SpriteRenderer[TacticalBattleState.BoardSize, TacticalBattleState.BoardSize];
         private readonly TextMesh[,] tileLabels = new TextMesh[TacticalBattleState.BoardSize, TacticalBattleState.BoardSize];
@@ -77,6 +89,7 @@ namespace HGW.ChallengeUI
             BuildHud();
             CreateBattle();
             BuildCoverVisuals();
+            ShowSkillConfiguration();
             if (!battle.DeploymentComplete)
             {
                 logText.text = battle.Scenario == BattleScenarioType.SaberFinal
@@ -226,9 +239,303 @@ namespace HGW.ChallengeUI
             }
         }
 
+        private void ShowSkillConfiguration()
+        {
+            skillConfigOpen = true;
+            arenaRoot.SetActive(false);
+            skillLoadout = new SkillLoadoutState(run.EffectiveManaCap, SaberSkillCatalog.All);
+            skillLoadout.SetRecommendedLoadout();
+            skillConfigOverlay = new GameObject(
+                "SkillConfigurationOverlay",
+                typeof(RectTransform),
+                typeof(Image));
+            skillConfigOverlay.transform.SetParent(battleRoot.transform, false);
+            var overlayRect = skillConfigOverlay.GetComponent<RectTransform>();
+            overlayRect.anchorMin = Vector2.zero;
+            overlayRect.anchorMax = Vector2.one;
+            overlayRect.offsetMin = overlayRect.offsetMax = Vector2.zero;
+            var overlayImage = skillConfigOverlay.GetComponent<Image>();
+            overlayImage.color = new Color(
+                HGWPalette.Ink900.r,
+                HGWPalette.Ink900.g,
+                HGWPalette.Ink900.b,
+                0.94f);
+
+            var panel = CreateRect("SkillConfigurationPanel", skillConfigOverlay.transform, new Vector2(1120, 780));
+            Anchor(panel, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero);
+            var panelImage = panel.gameObject.AddComponent<Image>();
+            HGWArt.Apply(panelImage, "ui_panel_9s_normal", HGWPalette.Ink700);
+
+            var title = CreateText(
+                panel,
+                "战前技能组配置",
+                34,
+                56,
+                960,
+                TextAnchor.MiddleCenter,
+                HGWPalette.Gold);
+            Anchor(title.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -42));
+            title.fontStyle = FontStyle.Bold;
+
+            skillBudgetText = CreateText(
+                panel,
+                string.Empty,
+                18,
+                42,
+                960,
+                TextAnchor.MiddleCenter,
+                HGWPalette.TextHi);
+            Anchor(skillBudgetText.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -92));
+
+            for (var index = 0; index < SaberSkillCatalog.All.Count; index++)
+            {
+                BuildSkillConfigurationRow(panel, SaberSkillCatalog.All[index], index);
+            }
+
+            skillValidationText = CreateText(
+                panel,
+                string.Empty,
+                16,
+                32,
+                900,
+                TextAnchor.MiddleCenter,
+                HGWPalette.Muted);
+            Anchor(skillValidationText.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 122));
+
+            loadoutConfirmButton = CreateButton(
+                panel,
+                "确认技能组并进入部署",
+                ConfirmSkillLoadout,
+                new Vector2(330, 58),
+                HGWPalette.Gold);
+            Anchor(
+                loadoutConfirmButton.GetComponent<RectTransform>(),
+                new Vector2(0.5f, 0),
+                new Vector2(0.5f, 0),
+                new Vector2(0, 46));
+
+            actionButton.interactable = false;
+            RefreshSkillConfiguration();
+        }
+
+        private void BuildSkillConfigurationRow(
+            Transform panel,
+            BattleSkillDefinition definition,
+            int index)
+        {
+            var row = CreateRect($"SkillRow_{definition.Id}", panel, new Vector2(1010, 92));
+            Anchor(
+                row,
+                new Vector2(0.5f, 1),
+                new Vector2(0.5f, 1),
+                new Vector2(0, -132 - index * 102));
+            var rowImage = row.gameObject.AddComponent<Image>();
+            HGWArt.Apply(rowImage, "ui_panel_9s_sunken", HGWPalette.Ink600);
+
+            var iconRect = CreateRect("Icon", row, new Vector2(48, 48));
+            Anchor(iconRect, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(18, 0));
+            var icon = iconRect.gameObject.AddComponent<Image>();
+            HGWArt.ApplyIcon(icon, definition.IconName, HGWPalette.Gold);
+            icon.raycastTarget = false;
+
+            var skillName = CreateText(
+                row,
+                definition.DisplayName + (definition.IsNoblePhantasm ? "  [宝具]" : string.Empty),
+                20,
+                30,
+                560,
+                TextAnchor.MiddleLeft,
+                HGWPalette.Gold);
+            Anchor(skillName.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(82, -12));
+
+            var description = CreateText(
+                row,
+                definition.Description + $"  单张 {definition.ManaCost} 魔力",
+                15,
+                48,
+                670,
+                TextAnchor.UpperLeft,
+                Muted);
+            Anchor(description.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(82, -42));
+
+            var minus = CreateButton(
+                row,
+                "−",
+                () => AdjustSkillCount(definition.Id, -1),
+                new Vector2(50, 48),
+                HGWPalette.Ink800);
+            Anchor(minus.GetComponent<RectTransform>(), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-190, 0));
+
+            var count = CreateText(
+                row,
+                "0",
+                22,
+                48,
+                70,
+                TextAnchor.MiddleCenter,
+                HGWPalette.TextHi);
+            Anchor(count.rectTransform, new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-132, 0));
+            skillCountTexts[definition.Id] = count;
+
+            var plus = CreateButton(
+                row,
+                "+",
+                () => AdjustSkillCount(definition.Id, 1),
+                new Vector2(50, 48),
+                HGWPalette.Gold);
+            Anchor(plus.GetComponent<RectTransform>(), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-66, 0));
+        }
+
+        private void AdjustSkillCount(string skillId, int delta)
+        {
+            if (skillLoadout.TryChangeCount(skillId, delta, out var reason))
+            {
+                skillValidationText.text = string.Empty;
+            }
+            else if (!string.IsNullOrEmpty(reason))
+            {
+                skillValidationText.text = reason;
+            }
+            RefreshSkillConfiguration();
+        }
+
+        private void RefreshSkillConfiguration()
+        {
+            if (skillLoadout == null)
+            {
+                return;
+            }
+
+            skillBudgetText.text =
+                $"战中魔力 {skillLoadout.BattleManaCap}　配置预算 {skillLoadout.ConfiguredCost}" +
+                $" / {skillLoadout.ManaBudget}　卡牌 {skillLoadout.TotalCards} 张";
+            foreach (var definition in SaberSkillCatalog.All)
+            {
+                var count = skillLoadout.GetCount(definition.Id);
+                if (skillCountTexts.TryGetValue(definition.Id, out var text))
+                {
+                    text.text = count + " / " + definition.MaxCopies;
+                }
+            }
+
+            loadoutConfirmButton.interactable = skillLoadout.IsValid;
+            if (!skillLoadout.IsValid && string.IsNullOrEmpty(skillValidationText.text))
+            {
+                skillValidationText.text = "至少配置一张技能卡，且总魔力不得超过预算。";
+            }
+        }
+
+        private void ConfirmSkillLoadout()
+        {
+            if (skillLoadout == null || !skillLoadout.IsValid)
+            {
+                return;
+            }
+
+            battle.ConfigureSkillLoadout(skillLoadout);
+            skillConfigOpen = false;
+            arenaRoot.SetActive(true);
+            actionButton.interactable = true;
+            if (skillConfigOverlay != null)
+            {
+                Destroy(skillConfigOverlay);
+            }
+            BuildSkillBar();
+            logText.text = "技能组已配置。现在部署主角与英灵，点击“开始战斗”进入正式回合。";
+            Refresh();
+        }
+
+        private void BuildSkillBar()
+        {
+            if (skillBarRoot != null)
+            {
+                Destroy(skillBarRoot);
+            }
+            skillButtons.Clear();
+            skillButtonTexts.Clear();
+
+            skillBarRoot = new GameObject("BattleSkillBar", typeof(RectTransform), typeof(Image));
+            skillBarRoot.transform.SetParent(battleRoot.transform, false);
+            var barRect = skillBarRoot.GetComponent<RectTransform>();
+            Anchor(barRect, new Vector2(0, 0), new Vector2(0, 0), new Vector2(22, 22));
+            barRect.sizeDelta = new Vector2(920, 104);
+            var barImage = skillBarRoot.GetComponent<Image>();
+            HGWArt.Apply(barImage, "ui_panel_9s_normal", HGWPalette.Ink800);
+
+            for (var index = 0; index < battle.Skills.Count; index++)
+            {
+                var captured = index;
+                var stack = battle.Skills[index];
+                var button = CreateButton(
+                    skillBarRoot.transform,
+                    stack.Definition.DisplayName,
+                    () => SelectSkill(captured),
+                    new Vector2(166, 72),
+                    HGWPalette.Ink600);
+                Anchor(
+                    button.GetComponent<RectTransform>(),
+                    new Vector2(0, 0.5f),
+                    new Vector2(0, 0.5f),
+                    new Vector2(16 + index * 174, 0));
+                skillButtons.Add(button);
+                skillButtonTexts.Add(button.GetComponentInChildren<Text>());
+            }
+            RefreshSkillBar();
+        }
+
+        private void SelectSkill(int index)
+        {
+            if (selectedSkillIndex == index)
+            {
+                selectedSkillIndex = -1;
+                logText.text = "已取消技能选择。";
+                Refresh();
+                return;
+            }
+
+            if (index < 0 || index >= battle.Skills.Count)
+            {
+                return;
+            }
+            var stack = battle.Skills[index];
+            if (!stack.IsReady)
+            {
+                logText.text = stack.CooldownRemaining > 0
+                    ? $"{stack.Definition.DisplayName}仍需冷却 {stack.CooldownRemaining} 回合。"
+                    : $"{stack.Definition.DisplayName}的技能卡已经用完。";
+                return;
+            }
+            selectedSkillIndex = index;
+            logText.text = stack.Definition.Target == BattleSkillTarget.Enemy
+                ? $"已选择{stack.Definition.DisplayName}。点击范围内敌人释放。"
+                : stack.Definition.Target == BattleSkillTarget.Ally
+                    ? $"已选择{stack.Definition.DisplayName}。点击范围内友军释放。"
+                    : $"已选择{stack.Definition.DisplayName}。点击两格内空格移动英灵。";
+            Refresh();
+        }
+
+        private void RefreshSkillBar()
+        {
+            for (var index = 0; index < skillButtons.Count; index++)
+            {
+                var stack = battle.Skills[index];
+                var canUse = stack.IsReady &&
+                             battle.Mana >= stack.Definition.ManaCost &&
+                             battle.SkillCardsUsedThisRound < TacticalBattleState.MaxSkillCardsPerRound &&
+                             (!stack.Definition.IsNoblePhantasm ||
+                              battle.NoblePhantasmEnergy >= TacticalBattleState.MaxNoblePhantasmEnergy);
+                skillButtons[index].interactable = canUse;
+                skillButtonTexts[index].text =
+                    $"{stack.Definition.DisplayName}\n余 {stack.UsesRemaining}/{stack.CardCount} · {stack.Definition.ManaCost} 魔";
+                skillButtonTexts[index].color = index == selectedSkillIndex
+                    ? HGWPalette.Gold
+                    : canUse ? TextColor : HGWPalette.TextDis;
+            }
+        }
+
         private void Update()
         {
-            if (!active || battle == null || battleCamera == null || battle.IsFinished)
+            if (!active || skillConfigOpen || battle == null || battleCamera == null || battle.IsFinished)
             {
                 return;
             }
@@ -260,6 +567,18 @@ namespace HGW.ChallengeUI
         private void OnTileClicked(int x, int y)
         {
             var position = new GridPosition(x, y);
+            if (selectedSkillIndex >= 0)
+            {
+                if (battle.TryUseSkill(selectedSkillIndex, position, out var skillMessage))
+                {
+                    selectedSkillIndex = -1;
+                }
+                logText.text = skillMessage;
+                EvaluateFinish();
+                Refresh();
+                return;
+            }
+
             var unit = FindUnit(position);
             if (unit != null && unit.Team == BattleTeam.Ally)
             {
@@ -310,7 +629,7 @@ namespace HGW.ChallengeUI
 
         private void EndTurn()
         {
-            if (!active || battle == null || battle.IsFinished)
+            if (!active || skillConfigOpen || battle == null || battle.IsFinished)
             {
                 return;
             }
@@ -377,7 +696,11 @@ namespace HGW.ChallengeUI
             }
 
             titleText.text = $"{ScenarioLabel(battle.Scenario)}  ·  {mapEvent.Title}";
-            roundText.text = $"回合 {battle.Round} / {battle.MaxRounds}　魔力上限 {run.EffectiveManaCap}";
+            roundText.text = skillConfigOpen
+                ? "战前技能组配置"
+                : $"回合 {battle.Round}/{battle.MaxRounds}　魔 {battle.Mana}/{battle.MaxMana}" +
+                  $"　技能 {battle.SkillCardsUsedThisRound}/{TacticalBattleState.MaxSkillCardsPerRound}" +
+                  $"　宝具 {battle.NoblePhantasmEnergy}/{TacticalBattleState.MaxNoblePhantasmEnergy}";
             if (battle.Scenario == BattleScenarioType.SaberFinal)
             {
                 roundText.text += battle.BossCharge > 0
@@ -388,6 +711,17 @@ namespace HGW.ChallengeUI
             {
                 actionButtonText.text = battle.DeploymentComplete ? "结束回合" : "开始战斗";
             }
+            if (!skillConfigOpen)
+            {
+                RefreshSkillBar();
+            }
+            BattleSkillStack selectedSkill = selectedSkillIndex >= 0 &&
+                                             selectedSkillIndex < battle.Skills.Count
+                ? battle.Skills[selectedSkillIndex]
+                : null;
+            var skillActor = selectedSkill == null
+                ? null
+                : FindUnitById(selectedSkill.Definition.OwnerId);
             var threats = BuildThreatGrid();
             for (var y = 0; y < TacticalBattleState.BoardSize; y++)
             {
@@ -397,7 +731,17 @@ namespace HGW.ChallengeUI
                     var unit = FindUnit(position);
                     var renderer = tileRenderers[x, y];
                     Sprite overlaySprite;
-                    if (battle.IsCover(position))
+                    var validSkillTile = IsValidSkillTile(
+                        selectedSkill,
+                        skillActor,
+                        position,
+                        unit);
+                    if (validSkillTile)
+                    {
+                        renderer.material.color = HGWPalette.GoldDeep;
+                        overlaySprite = tileSelectSprite;
+                    }
+                    else if (battle.IsCover(position))
                     {
                         renderer.material.color = TileIdle;
                         overlaySprite = tileBlockedSprite;
@@ -605,6 +949,51 @@ namespace HGW.ChallengeUI
                 if (unit.IsAlive && unit.Position.X == position.X && unit.Position.Y == position.Y) return unit;
             }
             return null;
+        }
+
+        private BattleUnitState FindUnitById(string unitId)
+        {
+            foreach (var ally in battle.Allies)
+            {
+                if (ally.IsAlive && string.Equals(ally.Id, unitId, StringComparison.Ordinal))
+                {
+                    return ally;
+                }
+            }
+            foreach (var enemy in battle.Enemies)
+            {
+                if (enemy.IsAlive && string.Equals(enemy.Id, unitId, StringComparison.Ordinal))
+                {
+                    return enemy;
+                }
+            }
+            return null;
+        }
+
+        private bool IsValidSkillTile(
+            BattleSkillStack stack,
+            BattleUnitState actor,
+            GridPosition position,
+            BattleUnitState target)
+        {
+            if (stack == null || actor == null)
+            {
+                return false;
+            }
+
+            var definition = stack.Definition;
+            if (definition.Target == BattleSkillTarget.Enemy)
+            {
+                return target != null && target.Team == BattleTeam.Enemy &&
+                       actor.Position.ManhattanDistance(position) <= definition.Range;
+            }
+            if (definition.Target == BattleSkillTarget.Ally)
+            {
+                return target != null && target.Team == BattleTeam.Ally &&
+                       actor.Position.ManhattanDistance(position) <= definition.Range;
+            }
+            return target == null && !battle.IsCover(position) &&
+                   actor.Position.ManhattanDistance(position) <= definition.MoveDistance;
         }
 
         private static GridPosition StepToward(GridPosition from, GridPosition target)
