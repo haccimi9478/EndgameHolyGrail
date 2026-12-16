@@ -83,7 +83,7 @@ namespace HGW.Challenge
                 $"d{day}_church",
                 MapEventType.Church,
                 "灰烬教会",
-                "使用圣砂购买战斗礼装。库存本轮不会刷新。",
+                "消耗一次行动进入教会，可用圣砂购买治疗药剂或魔力护符；库存本轮不会刷新。",
                 MapPositions[events.Count]));
 
             events.Add(new MapEventState(

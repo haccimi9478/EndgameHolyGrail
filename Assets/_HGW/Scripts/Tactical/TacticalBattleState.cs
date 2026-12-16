@@ -62,6 +62,7 @@ namespace HGW.Tactical
         public bool IsProtagonist { get; }
         public bool IsBoss { get; }
         public bool IsKnight { get; }
+        public bool IsAutomatic { get; }
         public int InitialHealthBars { get; }
         public int HealthBars { get; private set; }
         public int Shield { get; private set; }
@@ -82,7 +83,8 @@ namespace HGW.Tactical
             bool isProtagonist = false,
             int healthBars = 1,
             bool isBoss = false,
-            bool isKnight = false)
+            bool isKnight = false,
+            bool isAutomatic = false)
         {
             Id = id;
             DisplayName = displayName;
@@ -98,6 +100,7 @@ namespace HGW.Tactical
             HealthBars = InitialHealthBars;
             IsBoss = isBoss;
             IsKnight = isKnight;
+            IsAutomatic = isAutomatic;
         }
 
         public int TakeDamage(int amount)
@@ -185,6 +188,11 @@ namespace HGW.Tactical
         private readonly List<BattleUnitState> enemies = new List<BattleUnitState>();
         private readonly HashSet<GridPosition> covers = new HashSet<GridPosition>();
         private readonly List<BattleSkillStack> skills = new List<BattleSkillStack>();
+        private static readonly GridPosition[] AutoDirections =
+        {
+            new GridPosition(1, 0), new GridPosition(0, 1),
+            new GridPosition(0, -1), new GridPosition(-1, 0)
+        };
 
         public int Round { get; private set; } = 1;
         public int MaxRounds { get; }
@@ -206,6 +214,32 @@ namespace HGW.Tactical
         public IReadOnlyList<BattleUnitState> Enemies => enemies;
         public IReadOnlyCollection<GridPosition> Covers => covers;
         public IReadOnlyList<BattleSkillStack> Skills => skills;
+
+        public bool TrySummonDragonSoldier(ChallengeRunState run, out string message)
+        {
+            if (run == null || DeploymentComplete || IsFinished || Scenario == BattleScenarioType.MordredTrial)
+            {
+                message = "当前战斗不能召唤龙牙兵。";
+                return false;
+            }
+            var count = 0;
+            foreach (var ally in allies) if (ally.IsAutomatic) count++;
+            if (count >= 2) { message = "龙牙兵部署已达上限（2）。"; return false; }
+            if (run.DragonTeeth < 1) { message = "龙牙不足，需要 1 枚龙牙。"; return false; }
+            for (var x = 0; x < 2; x++)
+            for (var y = 0; y < BoardSize; y++)
+            {
+                var position = new GridPosition(x, y);
+                if (IsOccupied(position) || IsCover(position)) continue;
+                allies.Add(new BattleUnitState("dragon_" + (count + 1), "龙牙兵", BattleTeam.Ally,
+                    position, 70, 18, 1, 1, isAutomatic: true));
+                run.DragonTeeth--;
+                message = "已消耗 1 龙牙召唤龙牙兵，可在部署阶段调整位置。";
+                return true;
+            }
+            message = "部署区域没有空位。";
+            return false;
+        }
 
         public TacticalBattleState(
             int maxRounds = 8,
@@ -466,6 +500,12 @@ namespace HGW.Tactical
                 return;
             }
 
+            foreach (var ally in allies)
+            {
+                if (ally.IsAlive && ally.IsAutomatic) PerformAutomaticAllyTurn(ally);
+                EvaluateBattleEnd();
+                if (IsFinished) return;
+            }
             RefreshBossLinks();
             foreach (var enemy in enemies)
             {
@@ -528,6 +568,35 @@ namespace HGW.Tactical
             NoblePhantasmEnergy = Math.Min(
                 MaxNoblePhantasmEnergy,
                 NoblePhantasmEnergy + Math.Max(0, amount));
+        }
+
+        private void PerformAutomaticAllyTurn(BattleUnitState ally)
+        {
+            var visited = new bool[BoardSize, BoardSize];
+            var firstStep = new GridPosition[BoardSize, BoardSize];
+            var queue = new Queue<GridPosition>();
+            var start = ally.Position;
+            visited[start.X, start.Y] = true;
+            queue.Enqueue(start);
+            while (queue.Count > 0)
+            {
+                var position = queue.Dequeue();
+                foreach (var enemy in enemies)
+                {
+                    if (!enemy.IsAlive || position.ManhattanDistance(enemy.Position) > ally.AttackRange) continue;
+                    if (position.ManhattanDistance(start) > 0) ally.TryMove(firstStep[position.X, position.Y]);
+                    if (ally.Position.ManhattanDistance(enemy.Position) <= ally.AttackRange) TryAttack(ally, enemy);
+                    return;
+                }
+                foreach (var direction in AutoDirections)
+                {
+                    var next = new GridPosition(position.X + direction.X, position.Y + direction.Y);
+                    if (!IsInsideBoard(next) || visited[next.X, next.Y] || IsOccupied(next, ally) || IsCover(next)) continue;
+                    visited[next.X, next.Y] = true;
+                    firstStep[next.X, next.Y] = position.ManhattanDistance(start) == 0 ? next : firstStep[position.X, position.Y];
+                    queue.Enqueue(next);
+                }
+            }
         }
 
         private void PerformStandardEnemyTurn(BattleUnitState enemy)

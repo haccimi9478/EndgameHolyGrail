@@ -1,0 +1,60 @@
+using System.Collections.Generic;
+using HGW.ChallengeUI;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace HGW.Tests
+{
+    public class GrailMapTests
+    {
+        [Test]
+        public void AbbeyToSpireTraversesEveryOuterIsland()
+        {
+            var scene = EditorSceneManager.OpenPreviewScene("Assets/_HGW/Scenes/GameBoard.unity");
+            try
+            {
+                var board = System.Array.Find(scene.GetRootGameObjects(), go => go.name == "GameBoard");
+                Assert.IsNull(board.GetComponent<SaberChallengeDemo>());
+                var explorer = board.GetComponent<IslandExploration>();
+                Assert.IsTrue(explorer.enabled);
+                using var data = new SerializedObject(explorer);
+                var world = (GameObject)data.FindProperty("worldRoot").objectReferenceValue;
+                var camera = (Camera)data.FindProperty("mapCamera").objectReferenceValue;
+                var map = (Transform)data.FindProperty("grailMap").objectReferenceValue;
+                var asset = (TextAsset)data.FindProperty("gridData").objectReferenceValue;
+                var grid = JsonUtility.FromJson<ExplorationGrid>(asset.text);
+                Assert.IsTrue(camera.orthographic && camera.transform.IsChildOf(world.transform));
+                Assert.IsFalse(map.Find("Batch_22_Bridges").gameObject.activeSelf);
+                Assert.IsTrue(world.transform.Find("CoastBridges").gameObject.activeSelf);
+                Assert.AreEqual(451, grid.cells.Length);
+                Assert.AreEqual(0, grid.cells[grid.spawn].stage);
+                Assert.Less(Vector3.Distance(grid.cells[grid.spawn].Top, map.Find("20_Landmarks/AshAbbey").position), 2f);
+                var end = grid.Nearest(map.Find("30_Events/Socket_Boss").position);
+                var stages = new List<int>{0};
+                foreach (var cell in grid.Route(grid.spawn,end))
+                    if (grid.cells[cell].stage != stages[stages.Count-1]) stages.Add(grid.cells[cell].stage);
+                CollectionAssert.AreEqual(new[]{0,1,2,3,4,5,6,7,8,9,10},stages);
+                int spans = 0;
+                for (int i=0;i<grid.cells.Length;i++)
+                {
+                    var cell=grid.cells[i];
+                    if (i!=grid.spawn) Assert.IsNotEmpty(grid.Route(grid.spawn,i));
+                    Assert.AreEqual(i,grid.Pick(new Ray(cell.Top+Vector3.up*25,Vector3.down)));
+                    foreach (var j in cell.links)
+                    {
+                        Assert.IsTrue(grid.Adjacent(j,i));
+                        var other=grid.cells[j];
+                        Assert.LessOrEqual(Mathf.Abs(cell.stage-other.stage),1);
+                        if (i<j && Vector2.Distance(new Vector2(cell.x,cell.z),new Vector2(other.x,other.z))>1.1f) spans++;
+                    }
+                }
+                Assert.AreEqual(8,spans);
+                foreach (var name in new[]{"Pilgrim","Warden","Oracle","Thorn","Crown","Vanguard","Codex"})
+                    Assert.NotNull(Resources.Load<GameObject>("IslandPieces/"+name).GetComponentInChildren<MeshRenderer>());
+            }
+            finally { EditorSceneManager.ClosePreviewScene(scene); }
+        }
+    }
+}

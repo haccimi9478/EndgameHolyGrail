@@ -9,6 +9,131 @@ namespace HGW.Tests
     public sealed class ChallengeAndTacticalTests
     {
         [Test]
+        public void AutomaticUnitRoutesAroundCoverAndAttacks()
+        {
+            var battle = new TacticalBattleState();
+            var soldier = new BattleUnitState("auto", "龙牙兵", BattleTeam.Ally, new GridPosition(0, 0), 100, 20, 1, 1, isAutomatic: true);
+            var enemy = new BattleUnitState("enemy", "敌人", BattleTeam.Enemy, new GridPosition(2, 0), 100, 0, 1, 0);
+            battle.AddUnit(soldier);
+            battle.AddUnit(enemy);
+            battle.AddCover(new GridPosition(1, 0));
+            battle.EndPlayerTurn();
+            Assert.That(soldier.Position.Y, Is.EqualTo(1));
+            Assert.That(soldier.Position.X, Is.EqualTo(0));
+            battle.EndPlayerTurn();
+            battle.EndPlayerTurn();
+            Assert.That(enemy.Health, Is.EqualTo(80));
+        }
+
+        [Test]
+        public void AutomaticUnitStopsEnemyPhaseWhenItWins()
+        {
+            var battle = new TacticalBattleState();
+            var soldier = new BattleUnitState("auto", "龙牙兵", BattleTeam.Ally, new GridPosition(0, 0), 100, 20, 1, 1, isAutomatic: true);
+            var enemy = new BattleUnitState("enemy", "敌人", BattleTeam.Enemy, new GridPosition(1, 0), 10, 99, 1, 0);
+            battle.AddUnit(soldier);
+            battle.AddUnit(enemy);
+            battle.EndPlayerTurn();
+            Assert.That(battle.PlayerWon, Is.True);
+            Assert.That(soldier.Health, Is.EqualTo(100));
+        }
+
+        [Test]
+        public void DragonSoldierCostsResourceAndAutomaticallyMovesAndAttacks()
+        {
+            var run = new ChallengeRunState { DragonTeeth = 1 };
+            var battle = new TacticalBattleState();
+            var enemy = new BattleUnitState("enemy", "敌人", BattleTeam.Enemy, new GridPosition(2, 0), 100, 0, 1, 0);
+            battle.AddUnit(enemy);
+            battle.BeginDeployment();
+            Assert.That(battle.TrySummonDragonSoldier(run, out _), Is.True);
+            Assert.That(run.DragonTeeth, Is.EqualTo(0));
+            Assert.That(battle.TrySummonDragonSoldier(run, out _), Is.False);
+            battle.CompleteDeployment();
+            battle.EndPlayerTurn();
+            Assert.That(battle.Allies[0].Position.X, Is.EqualTo(1));
+            Assert.That(enemy.Health, Is.EqualTo(82));
+            Assert.That(battle.TrySummonDragonSoldier(run, out _), Is.False);
+        }
+
+        [Test]
+        public void MordredTrialDoesNotSpendSummonMaterials()
+        {
+            var run = new ChallengeRunState { DragonTeeth = 1 };
+            var battle = new TacticalBattleState(5, BattleScenarioType.MordredTrial);
+            battle.BeginDeployment();
+            Assert.That(battle.TrySummonDragonSoldier(run, out _), Is.False);
+            Assert.That(run.DragonTeeth, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ResolvedSlotsStaySpentUntilNextDayAndJointActionCostsBoth()
+        {
+            var run = new ChallengeRunState();
+            var events = new[] {
+                new MapEventState("a", MapEventType.Intel, "A", "A", Vector2.zero),
+                new MapEventState("b", MapEventType.Intel, "B", "B", Vector2.one)
+            };
+            run.BeginDay(events);
+            Assert.That(run.TryAssign(ActorRole.Master, 1, "a", out _), Is.True);
+            Assert.That(run.TryAssign(ActorRole.Servant, 1, "a", out _), Is.True);
+            run.ResolveEvent("a", true);
+            run.ClearResolvedAction(1, "a");
+            Assert.That(run.IsSlotSpent(ActorRole.Master, 1), Is.True);
+            Assert.That(run.IsSlotSpent(ActorRole.Servant, 1), Is.True);
+            Assert.That(run.TryAssign(ActorRole.Master, 1, "b", out _), Is.False);
+            run.BeginDay(new[] { new MapEventState("b", MapEventType.Intel, "B", "B", Vector2.one) });
+            Assert.That(run.TryAssign(ActorRole.Master, 1, "b", out _), Is.True);
+        }
+
+        [Test]
+        public void ChurchPurchasesCheckFundsAndKeepRunWideStock()
+        {
+            var run = new ChallengeRunState { SaintSand = 14 };
+            Assert.That(run.TryBuyChurchPotion(out _), Is.False);
+            Assert.That(run.ChurchPotionsRemaining, Is.EqualTo(3));
+            run.SaintSand = 75;
+            Assert.That(run.TryBuyChurchManaCharm(out _), Is.True);
+            Assert.That(run.ManaGearBonus, Is.EqualTo(20));
+            Assert.That(run.TryBuyChurchManaCharm(out _), Is.False);
+            for (var i = 0; i < 3; i++) Assert.That(run.TryBuyChurchPotion(out _), Is.True);
+            Assert.That(run.TryBuyChurchPotion(out _), Is.False);
+            Assert.That(run.SaintSand, Is.EqualTo(0));
+            run.ApplyHeavyInjury();
+            Assert.That(run.UsePotionToHeal(), Is.True);
+            Assert.That(run.IsHeavyInjured, Is.False);
+            Assert.That(run.Potions, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void ResolvingActionPreservesOtherEventInSameSlot()
+        {
+            var run = new ChallengeRunState();
+            run.BeginDay(new[] {
+                new MapEventState("a", MapEventType.Intel, "A", "A", Vector2.zero),
+                new MapEventState("b", MapEventType.Combat, "B", "B", Vector2.one)
+            });
+            Assert.That(run.TryAssign(ActorRole.Master, 1, "a", out _), Is.True);
+            Assert.That(run.TryAssign(ActorRole.Servant, 1, "b", out _), Is.True);
+            run.ClearResolvedAction(1, "a");
+            Assert.That(run.HasSlot(ActorRole.Master, 1, out _), Is.False);
+            Assert.That(run.HasSlot(ActorRole.Servant, 1, out var remaining), Is.True);
+            Assert.That(remaining.EventId, Is.EqualTo("b"));
+        }
+
+        [Test]
+        public void JointEventMustShareSlotAndClearsBothParticipants()
+        {
+            var run = new ChallengeRunState();
+            run.BeginDay(new[] { new MapEventState("a", MapEventType.Intel, "A", "A", Vector2.zero) });
+            Assert.That(run.TryAssign(ActorRole.Master, 1, "a", out _), Is.True);
+            Assert.That(run.TryAssign(ActorRole.Servant, 2, "a", out _), Is.False);
+            Assert.That(run.TryAssign(ActorRole.Servant, 1, "a", out _), Is.True);
+            run.ClearResolvedAction(1, "a");
+            Assert.That(run.Plan, Is.Empty);
+        }
+
+        [Test]
         public void JointActionRequiresSameSlotAndEvent()
         {
             var run = new ChallengeRunState { Phase = ChallengePhase.Planning };

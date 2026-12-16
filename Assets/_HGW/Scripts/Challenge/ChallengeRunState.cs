@@ -94,6 +94,7 @@ namespace HGW.Challenge
 
         private readonly List<MapEventState> dayEvents = new List<MapEventState>();
         private readonly List<PlannedAction> plan = new List<PlannedAction>();
+        private readonly bool[,] spentSlots = new bool[2, DailyActionSlots];
 
         public int Day { get; private set; } = 1;
         public ChallengePhase Phase { get; set; } = ChallengePhase.Setup;
@@ -106,6 +107,7 @@ namespace HGW.Challenge
         public int HeavyInjuryDays { get; private set; }
         public int SaintSand { get; set; }
         public int DragonTeeth { get; set; }
+        public ExpeditionKit Kit { get; } = new ExpeditionKit();
         public int Scrolls { get; set; }
         public int Bones { get; set; }
         public int Potions { get; set; }
@@ -113,6 +115,30 @@ namespace HGW.Challenge
         public bool MordredUnlocked { get; private set; }
         public bool MordredRecruited { get; set; }
         public bool BossDefeated { get; set; }
+        public int ChurchPotionsRemaining { get; private set; } = 3;
+        public bool ChurchManaCharmAvailable { get; private set; } = true;
+
+        public bool TryBuyChurchPotion(out string reason)
+        {
+            if (ChurchPotionsRemaining <= 0) { reason = "治疗药剂已售罄。"; return false; }
+            if (SaintSand < 15) { reason = "圣砂不足，需要 15 圣砂。"; return false; }
+            SaintSand -= 15;
+            ChurchPotionsRemaining--;
+            Potions++;
+            reason = "获得治疗药剂。";
+            return true;
+        }
+
+        public bool TryBuyChurchManaCharm(out string reason)
+        {
+            if (!ChurchManaCharmAvailable) { reason = "魔力护符已售罄。"; return false; }
+            if (SaintSand < 30) { reason = "圣砂不足，需要 30 圣砂。"; return false; }
+            SaintSand -= 30;
+            ChurchManaCharmAvailable = false;
+            ManaGearBonus += 20;
+            reason = "获得魔力护符，魔力上限提高 20。";
+            return true;
+        }
 
         public IReadOnlyList<MapEventState> DayEvents => dayEvents;
         public IReadOnlyList<PlannedAction> Plan => plan;
@@ -133,6 +159,7 @@ namespace HGW.Challenge
             dayEvents.Clear();
             dayEvents.AddRange(events);
             plan.Clear();
+            Array.Clear(spentSlots, 0, spentSlots.Length);
             Phase = ChallengePhase.Planning;
         }
 
@@ -174,6 +201,12 @@ namespace HGW.Challenge
                 return false;
             }
 
+            if (IsSlotSpent(actor, slot))
+            {
+                reason = "该行动槽今天已经使用。";
+                return false;
+            }
+
             var mapEvent = FindEvent(eventId);
             if (mapEvent == null)
             {
@@ -190,6 +223,13 @@ namespace HGW.Challenge
             if (HasActorEvent(actor, eventId, out _))
             {
                 reason = "该角色已经安排了这一事件。";
+                return false;
+            }
+
+            var otherActor = actor == ActorRole.Master ? ActorRole.Servant : ActorRole.Master;
+            if (HasActorEvent(otherActor, eventId, out var otherAction) && otherAction.Slot != slot)
+            {
+                reason = "同一事件只能安排在同一序号作为联合行动。";
                 return false;
             }
 
@@ -210,6 +250,23 @@ namespace HGW.Challenge
             }
             plan.Remove(action);
             return true;
+        }
+
+        public void ClearResolvedAction(int slot, string eventId)
+        {
+            for (var index = plan.Count - 1; index >= 0; index--)
+            {
+                if (plan[index].Slot == slot && string.Equals(plan[index].EventId, eventId, StringComparison.Ordinal))
+                {
+                    spentSlots[(int)plan[index].Actor, slot - 1] = true;
+                    plan.RemoveAt(index);
+                }
+            }
+        }
+
+        public bool IsSlotSpent(ActorRole actor, int slot)
+        {
+            return slot >= 1 && slot <= DailyActionSlots && spentSlots[(int)actor, slot - 1];
         }
 
         public bool HasSlot(ActorRole actor, int slot, out PlannedAction action)
