@@ -1,0 +1,8 @@
+﻿<Solution>
+  <Project Path="MCPForUnity.Runtime.csproj" />
+  <Project Path="HGW.EditModeTests.csproj" />
+  <Project Path="HGW.Runtime.csproj" />
+  <Project Path="MCPForUnity.Editor.csproj" />
+  <Project Path="HGW.ArtImport.csproj" />
+  <Project Path="HGW.Editor.csproj" />
+</Solution>
