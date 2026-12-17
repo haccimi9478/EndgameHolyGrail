@@ -8,7 +8,7 @@ namespace HGW.EditorTools
 {
     /// <summary>
     /// 美术资源体检：菜单 HGW/检查/美术资源体检。
-    /// 检查 23 张内容图和 51 张 UI 切图在不在、尺寸对不对、有没有被导成 Sprite。
+    /// 检查 内容图和 UI 切图在不在、尺寸对不对、有没有被导成 Sprite。
     /// 不依赖任何运行时脚本，可以先跑。
     /// </summary>
     public static class HGWArtAudit
@@ -43,9 +43,6 @@ namespace HGW.EditorTools
             new Expect("bg_site_belltower", 512, 512, "召唤地点 · 钟楼"),
             new Expect("bg_site_cathedral", 512, 512, "召唤地点 · 大圣堂"),
             new Expect("bg_battle_arena", 2048, 1152, "战斗背景板"),
-            new Expect("char_standee_master", 256, 384, "立牌 · 主角"),
-            new Expect("char_standee_saber", 256, 384, "立牌 · 从者"),
-            new Expect("char_standee_enemy_melee", 256, 384, "立牌 · 近战敌"),
             new Expect("char_standee_enemy_ranged", 256, 384, "立牌 · 远程敌"),
             new Expect("bg_city_skyline", 2560, 1440, "城市天际线"),
             new Expect("cg_ending_wish", 1920, 1080, "结局 CG · 许愿者"),

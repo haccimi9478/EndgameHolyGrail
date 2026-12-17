@@ -7,6 +7,9 @@ namespace HGW.Challenge
         public bool HasScale { get; private set; }
         public int Equipped { get; private set; } = -1;
         public int Shield => Equipped == 1 ? 24 : Equipped == 0 ? 12 : 0;
+        public bool Councillor { get; set; }
+        public int CouncilAttack => Equipped == 1 ? 12 : Equipped == 0 ? 8 : 6;
+        public bool StartInCannon { get; set; }
         SkillLoadoutState deck;
 
         public bool Award()
@@ -35,9 +38,14 @@ namespace HGW.Challenge
 
         public void Apply(TacticalBattleState battle, int cap)
         {
-            var cards = Deck(cap);
-            if (!cards.IsValid) cards.SetRecommendedLoadout();
-            battle.ConfigureSkillLoadout(cards);
+            if (Councillor) battle.ConfigureCouncil(CouncilAttack, StartInCannon);
+            else
+            {
+                var cards = Deck(cap);
+                if (!cards.IsValid) cards.SetRecommendedLoadout();
+                battle.ConfigureSkillLoadout(cards);
+            }
+            battle.ConfigureFormation(cap);
             foreach (var ally in battle.Allies)
                 if (ally.Id == "servant") ally.AddShield(Shield);
         }

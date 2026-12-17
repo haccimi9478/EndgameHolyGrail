@@ -10,6 +10,32 @@ namespace HGW.Tests
     public class GrailMapTests
     {
         [Test]
+        public void OrdinaryCombatUsesMirroredWhiteSwords()
+        {
+            var model=Resources.Load<GameObject>("IslandPieces/CrossedSwords");
+            var a=model.transform.Find("Dawn").GetComponent<MeshFilter>();
+            var b=model.transform.Find("Dusk").GetComponent<MeshFilter>();
+            Assert.IsNotNull(model.transform.Find("Seal"));
+            Assert.AreEqual(a.transform.localPosition,b.transform.localPosition);
+            Assert.AreEqual(a.sharedMesh.triangles.Length,b.sharedMesh.triangles.Length);
+            var white=a.GetComponent<Renderer>().sharedMaterial;
+            foreach (var mesh in model.GetComponentsInChildren<MeshRenderer>())
+            {
+                Assert.AreEqual(1,mesh.sharedMaterials.Length);
+                Assert.AreSame(white,mesh.sharedMaterial);
+                Assert.AreEqual(Color.white,mesh.sharedMaterial.color);
+            }
+            // FBX hard edges may duplicate a point for different normals.
+            var left=new HashSet<Vector3Int>();
+            var right=new HashSet<Vector3Int>();
+            foreach (var v in a.sharedMesh.vertices)
+                left.Add(Vector3Int.RoundToInt(new Vector3(-v.x,v.y,v.z)*100000));
+            foreach (var v in b.sharedMesh.vertices)
+                right.Add(Vector3Int.RoundToInt(v*100000));
+            Assert.IsTrue(left.SetEquals(right));
+        }
+
+        [Test]
         public void AbbeyToSpireTraversesEveryOuterIsland()
         {
             var scene = EditorSceneManager.OpenPreviewScene("Assets/_HGW/Scenes/GameBoard.unity");

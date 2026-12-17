@@ -190,9 +190,7 @@ namespace HGW.Tactical
 
     public static class SaberSkillCatalog
     {
-        private static readonly BattleSkillDefinition[] Skills =
-        {
-            new BattleSkillDefinition(
+        public static readonly BattleSkillDefinition Missile = new BattleSkillDefinition(
                 "master_missile",
                 "魔法飞弹",
                 "对四格内敌人造成 26 点伤害。小技能冷却两回合。",
@@ -203,7 +201,11 @@ namespace HGW.Tactical
                 3,
                 BattleSkillTarget.Enemy,
                 damage: 26,
-                ownerId: "master"),
+                ownerId: "master");
+
+        private static readonly BattleSkillDefinition[] Skills =
+        {
+            Missile,
             new BattleSkillDefinition(
                 "servant_burst",
                 "魔力放出",

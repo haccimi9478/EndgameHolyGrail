@@ -55,9 +55,10 @@ namespace HGW.ChallengeUI
 
         public bool Adjacent(int a, int b) => Array.IndexOf(cells[a].links, b) >= 0;
 
-        public List<int> Route(int start, int goal, Predicate<int> avoid = null)
+        public List<int> Route(int start, int goal, Predicate<int> avoid = null, int maxStage = int.MaxValue)
         {
             var result = new List<int>();
+            if (cells[start].stage > maxStage || cells[goal].stage > maxStage) return result;
             var prev = new int[cells.Length];
             Array.Fill(prev, -1);
             var open = new Queue<int>();
@@ -68,13 +69,14 @@ namespace HGW.ChallengeUI
                 var index = open.Dequeue();
                 foreach (int next in cells[index].links)
                 {
-                    if (prev[next] >= 0) continue;
+                    if (prev[next] >= 0 || cells[next].stage > maxStage) continue;
                     if (avoid != null && next != goal && (cells[next].occupied || avoid(next))) continue;
                     prev[next] = index;
                     open.Enqueue(next);
                 }
             }
-            if (prev[goal] < 0) return avoid == null ? result : Route(start, goal);
+            // Scenery can be crossed as a last resort. A sealed bridge cannot.
+            if (prev[goal] < 0) return avoid == null ? result : Route(start, goal, null, maxStage);
             for (int i = goal; i != start; i = prev[i]) result.Add(i);
             result.Reverse();
             return result;

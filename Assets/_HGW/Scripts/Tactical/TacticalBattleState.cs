@@ -47,17 +47,21 @@ namespace HGW.Tactical
         }
     }
 
+    public enum EnemyAbility { None, Heal, Ward, Burst }
+
     [Serializable]
     public sealed class BattleUnitState
     {
         public string Id { get; }
-        public string DisplayName { get; }
+        public ChessPiece Piece { get; }
+        public EnemyAbility Ability { get; }
+        public string DisplayName { get; internal set; }
         public BattleTeam Team { get; }
         public GridPosition Position { get; set; }
         public int MaxHealth { get; }
         public int Health { get; private set; }
         public int Attack { get; }
-        public int AttackRange { get; }
+        public int AttackRange { get; internal set; }
         public int MoveDistance { get; }
         public bool IsProtagonist { get; }
         public bool IsBoss { get; }
@@ -84,17 +88,27 @@ namespace HGW.Tactical
             int healthBars = 1,
             bool isBoss = false,
             bool isKnight = false,
-            bool isAutomatic = false)
+            bool isAutomatic = false,
+            ChessPiece? piece = null,
+            EnemyAbility ability = EnemyAbility.None)
         {
             Id = id;
+            Piece = piece ?? ChessRules.Role(id);
+            Ability = ability;
             DisplayName = displayName;
             Team = team;
             Position = position;
             MaxHealth = maxHealth;
             Health = maxHealth;
             Attack = attack;
-            AttackRange = attackRange;
-            MoveDistance = moveDistance;
+            AttackRange = Piece==ChessPiece.King ? 1 : attackRange;
+            MoveDistance = Piece switch
+            {
+                ChessPiece.King => 1,
+                ChessPiece.Queen => Math.Min(2,moveDistance),
+                ChessPiece.Knight => 2,
+                _ => moveDistance
+            };
             IsProtagonist = isProtagonist;
             InitialHealthBars = Math.Max(1, healthBars);
             HealthBars = InitialHealthBars;
@@ -103,14 +117,14 @@ namespace HGW.Tactical
             IsAutomatic = isAutomatic;
         }
 
-        public int TakeDamage(int amount)
+        public int TakeDamage(int amount, int pierce = 0)
         {
             if (!IsAlive)
             {
                 return 0;
             }
 
-            var incoming = Math.Max(0, amount - Math.Max(0, DamageReduction));
+            var incoming = Math.Max(0, amount - Math.Max(0, DamageReduction - pierce));
             var absorbed = Math.Min(Shield, incoming);
             Shield -= absorbed;
             incoming -= absorbed;
@@ -144,7 +158,7 @@ namespace HGW.Tactical
 
         public bool TryMove(GridPosition target)
         {
-            if (HasMoved || Position.ManhattanDistance(target) > MoveDistance)
+            if (!IsAlive || HasMoved || !ChessRules.Allows(Piece,Position,target,MoveDistance))
             {
                 return false;
             }
@@ -153,10 +167,10 @@ namespace HGW.Tactical
             return true;
         }
 
-        public bool TryAttack(BattleUnitState target)
+        public bool TryAttack(BattleUnitState target, int bonus = 0, int pierce = 0, int extraRange = 0)
         {
             if (HasAttacked || target == null || !target.IsAlive ||
-                Position.ManhattanDistance(target.Position) > AttackRange)
+                !IsAlive || target.Team==Team || !ChessRules.Allows(Piece,Position,target.Position,AttackRange+extraRange,true))
             {
                 return false;
             }
@@ -165,10 +179,12 @@ namespace HGW.Tactical
             {
                 damage = Mathf.CeilToInt(damage * 1.2f);
             }
-            target.TakeDamage(damage);
+            target.TakeDamage(damage + bonus, pierce);
             HasAttacked = true;
             return true;
         }
+
+        internal void MarkMoved() => HasMoved=true;
 
         public void ResetTurn()
         {
@@ -177,8 +193,14 @@ namespace HGW.Tactical
         }
     }
 
-    public sealed class TacticalBattleState
+    public sealed partial class TacticalBattleState
     {
+        // Emit immediately after each committed action, before any reaction changes the board.
+        public enum ActionKind { Move, Strike, Cast, ComboStart, ComboFinish, Beam, Burst, Heal, Ward }
+        public event Action<ActionKind,BattleUnitState,GridPosition,BattleSkillDefinition> ActionResolved;
+        void Report(ActionKind kind,BattleUnitState unit,GridPosition aim,BattleSkillDefinition card=null)
+            => ActionResolved?.Invoke(kind,unit,aim,card);
+
         public const int BoardSize = 8;
         public const int BossChargeTurns = 3;
         public const int MaxSkillCardsPerRound = 3;
@@ -215,26 +237,31 @@ namespace HGW.Tactical
         public IReadOnlyCollection<GridPosition> Covers => covers;
         public IReadOnlyList<BattleSkillStack> Skills => skills;
 
-        public bool TrySummonDragonSoldier(ChallengeRunState run, out string message)
+        public int DragonCount { get; private set; }
+        public const int DragonLimit=2;
+        public bool TrySummonDragonSoldier(ChallengeRunState run, out string message) =>
+            TrySummonDragon(run,ChessPiece.Pawn,out message);
+
+        public bool TrySummonDragon(ChallengeRunState run, ChessPiece piece, out string message)
         {
             if (run == null || DeploymentComplete || IsFinished || Scenario == BattleScenarioType.MordredTrial)
             {
                 message = "当前战斗不能召唤龙牙兵。";
                 return false;
             }
-            var count = 0;
-            foreach (var ally in allies) if (ally.IsAutomatic) count++;
-            if (count >= 2) { message = "龙牙兵部署已达上限（2）。"; return false; }
+            if (DragonCount >= DragonLimit) { message = "龙牙棋子已达上限（2）。"; return false; }
+            if (FormationCards.Name(piece)==null) { message="无效兵种。"; return false; }
             if (run.DragonTeeth < 1) { message = "龙牙不足，需要 1 枚龙牙。"; return false; }
             for (var x = 0; x < 2; x++)
             for (var y = 0; y < BoardSize; y++)
             {
                 var position = new GridPosition(x, y);
                 if (IsOccupied(position) || IsCover(position)) continue;
-                allies.Add(new BattleUnitState("dragon_" + (count + 1), "龙牙兵", BattleTeam.Ally,
-                    position, 70, 18, 1, 1, isAutomatic: true));
+                var unit=FormationCards.Create(piece,++DragonCount,position);
+                AddUnit(unit);
+                AddFormationCards(unit);
                 run.DragonTeeth--;
-                message = "已消耗 1 龙牙召唤龙牙兵，可在部署阶段调整位置。";
+                message = $"已召唤{unit.DisplayName}，点击 A、B 列空格调整位置。";
                 return true;
             }
             message = "部署区域没有空位。";
@@ -278,6 +305,7 @@ namespace HGW.Tactical
             {
                 allies[index].ResetTurn();
             }
+            CheckPawnReactions();
             return true;
         }
 
@@ -293,6 +321,7 @@ namespace HGW.Tactical
 
             unit.Position = target;
             unit.ResetTurn();
+            Report(ActionKind.Move,unit,target);
             return true;
         }
 
@@ -326,7 +355,7 @@ namespace HGW.Tactical
             NoblePhantasmEnergy = 0;
         }
 
-        public bool TryUseSkill(int skillIndex, GridPosition targetPosition, out string message)
+        public bool SkillReady(int skillIndex, out string message)
         {
             message = string.Empty;
             if (IsFinished || !DeploymentComplete)
@@ -347,9 +376,14 @@ namespace HGW.Tactical
 
             var stack = skills[skillIndex];
             var definition = stack.Definition;
+            if (definition.Id==FormationCards.Passive)
+            {
+                message="被动普攻，敌人进入相邻十字格时自动触发。";
+                return false;
+            }
             if (stack.UsesRemaining <= 0)
             {
-                message = "这组技能卡已经用完。";
+                message = Council && Transformed && CouncilCards.Transforms(CouncilCards.Print(definition)) ? "本回合已经变形。" : "这张技能牌已用完。";
                 return false;
             }
             if (stack.CooldownRemaining > 0)
@@ -374,7 +408,30 @@ namespace HGW.Tactical
                 message = "技能所属单位无法行动。";
                 return false;
             }
+            return true;
+        }
+
+        public bool CanUseSkill(int skillIndex, GridPosition targetPosition, out string message)
+        {
+            if (!SkillReady(skillIndex,out message)) return false;
+            var definition=skills[skillIndex].Definition;
+            if (CouncilCards.Print(definition)>0)
+            {
+                if (CouncilTarget(skillIndex,targetPosition)) return true;
+                message="请选择白光环标出的目标，按 Esc 取消瞄准。";
+                return false;
+            }
+            var actor=FindUnitById(definition.OwnerId);
             var target = FindUnit(targetPosition);
+            if (FormationCards.Tile(definition)>=0)
+            {
+                if (FormationArea(definition,actor,targetPosition) && (definition.Target switch {
+                    BattleSkillTarget.Enemy => target?.Team==BattleTeam.Enemy,
+                    BattleSkillTarget.Ally => target?.Team==BattleTeam.Ally,
+                    _ => target==null })) return true;
+                message="请选择白光标出的合法目标，或按 Esc 取消。";
+                return false;
+            }
             if (definition.Target == BattleSkillTarget.Enemy)
             {
                 if (target == null || target.Team != BattleTeam.Enemy ||
@@ -404,6 +461,22 @@ namespace HGW.Tactical
                 }
             }
 
+            return true;
+        }
+
+        public bool TryUseSkill(int skillIndex, GridPosition targetPosition, out string message)
+        {
+            if (!CanUseSkill(skillIndex,targetPosition,out message)) return false;
+            var stack=skills[skillIndex];
+            var definition=stack.Definition;
+            if (CouncilCards.Print(definition)>0)
+            {
+                if (!CastCouncil(skillIndex,targetPosition,out message)) return false;
+                CheckPawnReactions();
+                return true;
+            }
+            var actor=FindUnitById(definition.OwnerId);
+            var target=FindUnit(targetPosition);
             Mana -= definition.ManaCost;
             SkillCardsUsedThisRound++;
             stack.Consume();
@@ -412,7 +485,9 @@ namespace HGW.Tactical
                 NoblePhantasmEnergy = 0;
             }
 
-            if (definition.Target == BattleSkillTarget.Enemy)
+            if (FormationCards.Tile(definition)>=0)
+                message=CastFormation(definition,actor,targetPosition);
+            else if (definition.Target == BattleSkillTarget.Enemy)
             {
                 RefreshBossLinks();
                 var damage = target.TakeDamage(definition.Damage);
@@ -429,7 +504,9 @@ namespace HGW.Tactical
                 message = $"{actor.DisplayName}通过{definition.DisplayName}移动到 ({targetPosition.X + 1}, {targetPosition.Y + 1})。";
             }
 
+            Report(ActionKind.Cast,actor,targetPosition,definition);
             EvaluateBattleEnd();
+            CheckPawnReactions();
             return true;
         }
 
@@ -467,22 +544,31 @@ namespace HGW.Tactical
             {
                 return false;
             }
-            return unit.TryMove(target);
+            bool moved=Council && unit.Team==BattleTeam.Ally ? MoveThroughGate(unit,target) :
+                CanSlide(unit,unit.Position,target) && unit.TryMove(target);
+            if (moved)
+            {
+                Report(ActionKind.Move,unit,target);
+                CheckPawnReactions();
+            }
+            return moved;
         }
 
         public bool TryAttack(BattleUnitState attacker, BattleUnitState target)
         {
-            if (IsFinished || attacker == null || target == null || attacker.Team == target.Team)
+            if (!CanAttack(attacker, target))
             {
                 return false;
             }
             RefreshBossLinks();
-            var success = attacker.TryAttack(target);
+            var success = Council && attacker.Id == "servant" ? CouncilAttack(attacker, target) : attacker.TryAttack(target);
             if (success)
             {
+                Report(ActionKind.Strike,attacker,target.Position);
                 if (attacker.Team == BattleTeam.Ally)
                 {
                     AddNoblePhantasmEnergy(15);
+                    if(attacker.IsAutomatic) PawnStruck?.Invoke(attacker,target);
                 }
                 else if (target.Team == BattleTeam.Ally)
                 {
@@ -500,6 +586,7 @@ namespace HGW.Tactical
                 return;
             }
 
+            LastGuardTurn = null;
             foreach (var ally in allies)
             {
                 if (ally.IsAlive && ally.IsAutomatic) PerformAutomaticAllyTurn(ally);
@@ -509,8 +596,15 @@ namespace HGW.Tactical
             RefreshBossLinks();
             foreach (var enemy in enemies)
             {
+                if (IsFinished) return;
                 if (!enemy.IsAlive)
                 {
+                    continue;
+                }
+
+                if (enemy.Id == GuardId)
+                {
+                    PerformGuardTurn(enemy);
                     continue;
                 }
 
@@ -520,17 +614,20 @@ namespace HGW.Tactical
                     continue;
                 }
 
-                if (enemy.Id == "gawain" && Round % 2 == 0)
+                if (enemy.Ability == EnemyAbility.Heal && Round % 2 == 0)
                 {
                     HealLivingEnemies(12);
+                    Report(ActionKind.Heal,enemy,enemy.Position);
                 }
-                if (enemy.Id == "agravain" && Round % 2 == 1)
+                if (enemy.Ability == EnemyAbility.Ward && Round % 2 == 1)
                 {
                     ShieldLivingEnemies(10);
+                    Report(ActionKind.Ward,enemy,enemy.Position);
                 }
-                if (enemy.Id == "lancelot")
+                if (enemy.Ability == EnemyAbility.Burst)
                 {
-                    PerformLancelotBurst(enemy);
+                    PerformBurst(enemy);
+                    Report(ActionKind.Burst,enemy,enemy.Position);
                 }
 
                 PerformStandardEnemyTurn(enemy);
@@ -551,6 +648,7 @@ namespace HGW.Tactical
             }
 
             Round++;
+            if (Council) ResetCouncilTurn();
             SkillCardsUsedThisRound = 0;
             var manaRestore = Mathf.CeilToInt(MaxMana * 0.1f);
             Mana = Math.Min(MaxMana, Mana + manaRestore);
@@ -572,6 +670,7 @@ namespace HGW.Tactical
 
         private void PerformAutomaticAllyTurn(BattleUnitState ally)
         {
+            if (ally.HasAttacked || ally.HasMoved) return;
             var visited = new bool[BoardSize, BoardSize];
             var firstStep = new GridPosition[BoardSize, BoardSize];
             var queue = new Queue<GridPosition>();
@@ -584,7 +683,8 @@ namespace HGW.Tactical
                 foreach (var enemy in enemies)
                 {
                     if (!enemy.IsAlive || position.ManhattanDistance(enemy.Position) > ally.AttackRange) continue;
-                    if (position.ManhattanDistance(start) > 0) ally.TryMove(firstStep[position.X, position.Y]);
+                    if (position.ManhattanDistance(start) > 0 && ally.TryMove(firstStep[position.X, position.Y]))
+                        Report(ActionKind.Move,ally,ally.Position);
                     if (ally.Position.ManhattanDistance(enemy.Position) <= ally.AttackRange) TryAttack(ally, enemy);
                     return;
                 }
@@ -601,25 +701,10 @@ namespace HGW.Tactical
 
         private void PerformStandardEnemyTurn(BattleUnitState enemy)
         {
-            var target = FindEnemyTarget(enemy, Math.Max(enemy.MoveDistance, enemy.AttackRange));
-            if (target == null)
-            {
-                return;
-            }
-
-            if (enemy.Position.ManhattanDistance(target.Position) > enemy.AttackRange && !enemy.HasMoved)
-            {
-                var next = StepToward(enemy.Position, target.Position);
-                if (IsInsideBoard(next) && !IsOccupied(next, enemy) && !IsCover(next))
-                {
-                    enemy.TryMove(next);
-                }
-            }
-
-            if (enemy.Position.ManhattanDistance(target.Position) <= enemy.AttackRange)
-            {
-                enemy.TryAttack(target);
-            }
+            var order=PreviewEnemy(enemy);
+            if (order==null) return;
+            if (order.Steps.Length>0 && !TryMove(enemy,order.Destination)) return;
+            if (order.Strikes) TryAttack(enemy,order.Target);
         }
 
         private void PerformArthurTurn(BattleUnitState arthur)
@@ -639,16 +724,18 @@ namespace HGW.Tactical
             PerformStandardEnemyTurn(arthur);
         }
 
-        private void ExecuteArthurBeam(BattleUnitState arthur)
+        public BattleUnitState BeamTarget(BattleUnitState arthur, out bool column)
         {
             var target = FindEnemyTarget(arthur, BoardSize);
-            if (target == null)
-            {
-                return;
-            }
-
-            var useColumn = Math.Abs(target.Position.X - arthur.Position.X) >=
+            column = target!=null && Math.Abs(target.Position.X - arthur.Position.X) >=
                             Math.Abs(target.Position.Y - arthur.Position.Y);
+            return target;
+        }
+
+        private void ExecuteArthurBeam(BattleUnitState arthur)
+        {
+            var target=BeamTarget(arthur,out var useColumn);
+            if (target==null) return;
             foreach (var ally in allies)
             {
                 if (!ally.IsAlive)
@@ -670,13 +757,14 @@ namespace HGW.Tactical
                 }
                 ally.TakeDamage(55);
             }
+            Report(ActionKind.Beam,arthur,target.Position);
         }
 
-        private void PerformLancelotBurst(BattleUnitState lancelot)
+        private void PerformBurst(BattleUnitState knight)
         {
             foreach (var ally in allies)
             {
-                if (ally.IsAlive && lancelot.Position.ManhattanDistance(ally.Position) <= 2)
+                if (ally.IsAlive && knight.Position.ManhattanDistance(ally.Position) <= 2)
                 {
                     ally.TakeDamage(12);
                 }
@@ -833,21 +921,6 @@ namespace HGW.Tactical
                 }
             }
             return null;
-        }
-
-        private static GridPosition StepToward(GridPosition from, GridPosition target)
-        {
-            var dx = target.X - from.X;
-            var dy = target.Y - from.Y;
-            if (Math.Abs(dx) >= Math.Abs(dy) && dx != 0)
-            {
-                return new GridPosition(from.X + Math.Sign(dx), from.Y);
-            }
-            if (dy != 0)
-            {
-                return new GridPosition(from.X, from.Y + Math.Sign(dy));
-            }
-            return from;
         }
 
         private void EvaluateBattleEnd()

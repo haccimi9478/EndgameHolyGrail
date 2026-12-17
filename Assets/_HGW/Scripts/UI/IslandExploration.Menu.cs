@@ -12,11 +12,13 @@ namespace HGW.ChallengeUI
         CanvasGroup titleGroup;
         float arrival;
         int region = -1, page, closedFrame = -1;
-        static readonly Color Ink = new Color32(21,44,66,255);
-        static readonly Color Row = new Color32(37,71,96,255);
-        static readonly Color Pearl = new Color32(249,244,228,255);
-        static readonly Color Slate = new Color32(74,100,119,255);
-        static readonly Color Brass = new Color32(236,190,104,255);
+        static readonly Color Ink = CardSurface.Ink;
+        static readonly Color Row = new Color32(47,61,72,255);
+        static readonly Color Pearl = CardSurface.Paper;
+        static readonly Color Slate = new Color32(72,85,98,255);
+        static readonly Color Brass = CardSurface.Amber;
+
+        static readonly Color PaperTone = new Color32(218,224,223,255);
 
         RectTransform Box(Transform parent,string id,float x,float y,float w,float h)
         {
@@ -55,25 +57,14 @@ namespace HGW.ChallengeUI
             return t;
         }
 
-        void Icon(Transform parent,string id,float x,float y,float size)
-        {
-            HGWArt.ApplyIcon(Plate(parent,x,y,size,size,Brass),id,Brass);
-        }
-
         Button Control(Transform parent,string caption,float x,float y,float w,float h,UnityAction click,bool gold=false)
         {
-            var bg = Plate(parent,x,y,w,h,gold ? Brass : Row);
-            bg.name = caption;
-            bg.raycastTarget = true;
-            var b = bg.gameObject.AddComponent<Button>();
-            b.targetGraphic = bg;
-            var colors = b.colors;
-            colors.highlightedColor = new Color(.76f,.88f,1);
-            colors.disabledColor = new Color(.55f,.62f,.72f,.45f);
-            b.colors = colors;
-            b.navigation = new Navigation { mode = Navigation.Mode.None };
+            var host=Box(parent,caption,x,y,w,h);
+            var b=host.gameObject.AddComponent<Button>();
+            b.navigation=new Navigation {mode=Navigation.Mode.None};
             b.onClick.AddListener(click);
-            Label(bg.transform,caption,0,0,w,h,19,gold ? Ink : Pearl,true);
+            var face=CardSurface.Bind(host,gold?Brass:Row,gold?Ink:CardSurface.Mint);
+            Label(face,caption,0,0,w,h,19,gold?Ink:Pearl,true).fontStyle=FontStyle.Bold;
             return b;
         }
 
@@ -86,30 +77,41 @@ namespace HGW.ChallengeUI
             feedback.gameObject.AddComponent<GraphicRaycaster>();
             shortcuts = Box(feedback.transform,"Shortcuts",0,0,0,0);
             Stretch(shortcuts);
-            var roster = Box(shortcuts,"Roster",0,0,132,52);
+            var roster = Box(shortcuts,"Roster",0,0,178,62);
             roster.anchorMin = roster.anchorMax = roster.pivot = Vector2.one;
             roster.anchoredPosition = new Vector2(-26,-24);
-            Control(roster,"英灵   C",0,0,132,52,()=>OpenPage(2));
-            Plate(roster,0,50,132,2,Brass);
+            var rosterButton=roster.gameObject.AddComponent<Button>();
+            rosterButton.navigation=new Navigation {mode=Navigation.Mode.None};
+            rosterButton.onClick.AddListener(()=>OpenPage(2));
+            var tab=CardSurface.Bind(roster,Ink,CardSurface.Mint);
+            rosterFace=tab;
+            RefreshEmblem();
+            Label(tab,"英灵",68,0,56,62,21,Pearl,true);
+            Plate(tab,133,15,32,32,CardSurface.Mint);
+            Label(tab,"C",133,15,32,32,19,Ink,true).fontStyle=FontStyle.Bold;
 
             var bag = Box(shortcuts,"Backpack",0,0,144,176);
             bag.anchorMin = bag.anchorMax = bag.pivot = Vector2.zero;
             bag.anchoredPosition = new Vector2(24,22);
-            var hit = bag.gameObject.AddComponent<Image>();
-            hit.color = Color.clear;
             var button = bag.gameObject.AddComponent<Button>();
             button.navigation = new Navigation { mode = Navigation.Mode.None };
             button.onClick.AddListener(()=>OpenPage(1));
-            button.targetGraphic = Plate(bag,13,138,118,36,Ink);
-            Plate(bag,13,172,118,2,Brass);
-            Label(bag,"背包   B",13,138,118,36,19,Pearl,true);
-            var icon = Box(bag,"Model",0,0,144,144).gameObject.AddComponent<RawImage>();
+            var bagFace=CardSurface.Bind(bag,new Color32(21,29,37,218),Brass);
+            Plate(bagFace,4,135,136,37,Brass);
+            Label(bagFace,"背包     B",4,135,136,37,19,Ink,true).fontStyle=FontStyle.Bold;
+            var icon = Box(bagFace,"Model",0,0,132,132).gameObject.AddComponent<RawImage>();
             icon.rectTransform.pivot = Vector2.one*.5f;
-            icon.rectTransform.anchoredPosition = new Vector2(72,-72);
+            icon.rectTransform.anchoredPosition = new Vector2(72,-67);
             icon.raycastTarget = false;
             icon.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(1,-4);
             bag.gameObject.AddComponent<BackpackPreview>().Setup(icon);
 
+            var guide = Box(shortcuts,"MapView",0,0,395,43);
+            guide.anchorMin = guide.anchorMax = guide.pivot = Vector2.right;
+            guide.anchoredPosition = new Vector2(-22,22);
+            CardSurface.Depth(Plate(guide,0,0,395,43,new Color32(14,21,29,226)).rectTransform,CardSurface.Mint,3);
+            Plate(guide,0,0,3,43,Brass);
+            Label(guide,"右键旋转    中键平移    滚轮缩放    R 复位",0,0,395,43,17,Pearl,true);
             var shade = Plate(feedback.transform,0,0,0,0,new Color(.02f,.03f,.08f,.38f));
             Stretch(shade.rectTransform);
             titleGroup = shade.gameObject.AddComponent<CanvasGroup>();
@@ -134,6 +136,7 @@ namespace HGW.ChallengeUI
         {
             if (region == stage) return;
             region = stage;
+            RefreshObjective();
             title.texture = Resources.Load<Texture2D>("RegionTitles/Area"+stage);
             arrival = Time.unscaledTime;
             titleGroup.alpha = 0;
@@ -150,14 +153,14 @@ namespace HGW.ChallengeUI
             }
             if (Input.GetKeyDown(KeyCode.Escape) && page != 0) OpenPage(0);
             else if (Input.GetKeyDown(KeyCode.B)) OpenPage(page == 1 ? 0 : 1);
-            else if (Input.GetKeyDown(KeyCode.C)) OpenPage(page == 2 ? 0 : 2);
+            else if (Input.GetKeyDown(KeyCode.C)) OpenPage(page >= 2 ? 0 : 2);
             return page != 0 || closedFrame == Time.frameCount;
         }
 
         void OpenPage(int next)
         {
             if (fighting) return;
-            page = next;
+            page = next==2 && !run.ServantSummoned ? 3 : next;
             titleGroup.gameObject.SetActive(false);
             dragging = false;
             prompt.enabled = false;
@@ -169,140 +172,116 @@ namespace HGW.ChallengeUI
             content = Plate(popup,0,0,1320,784,Ink).rectTransform;
             content.anchorMin = content.anchorMax = content.pivot = Vector2.one*.5f;
             content.anchoredPosition = Vector2.zero;
-            Texture(content,"Marble",4,82,1312,698);
-            Plate(content,4,79,1312,3,Brass);
+            CardSurface.Depth(content,CardSurface.Mint,11);
+            Plate(content,4,82,1312,698,new Color32(42,52,62,255));
+            Plate(content,4,79,1312,3,Row);
             Control(content,"背包",24,15,130,50,()=>OpenPage(1),page==1);
-            Control(content,"英灵",164,15,130,50,()=>OpenPage(2),page==2);
-            Label(content,page==1?"群岛行囊":"英灵整备",490,12,340,54,26,Pearl,true);
+            Control(content,"英灵",164,15,130,50,()=>OpenPage(2),page>=2);
+            Label(content,page==1?"群岛行囊    /    INVENTORY":page==3?"初始召唤    /    SUMMON":"英灵整备    /    LOADOUT",406,12,508,54,22,Pearl,true);
             Control(content,"返回地图   Esc",1108,15,188,50,()=>OpenPage(0));
-            if (page == 1) Bag(); else Servant();
-        }
-
-        RawImage Texture(Transform parent,string id,float x,float y,float w,float h)
-        {
-            var img = Box(parent,id,x,y,w,h).gameObject.AddComponent<RawImage>();
-            img.texture = Resources.Load<Texture2D>("AtlasUI/"+id);
-            img.raycastTarget = false;
-            return img;
-        }
-
-        void Seal(Transform parent,string icon,float x,float y,float size)
-        {
-            Texture(parent,"Hex",x,y,size,size).color = Brass;
-            Texture(parent,"Hex",x+2,y+2,size-4,size-4).color = Row;
-            Icon(parent,icon,x+size*.26f,y+size*.26f,size*.48f);
+            if (page == 1) Bag(); else if (page==3) SummonPage(); else if(run.Kit.Councillor) CouncilDeck(); else Servant();
         }
 
         void Bag()
         {
-            Label(content,"探索物资",43,100,500,58,27,Ink);
-            Item(0,"tooth","龙牙",run.DragonTeeth,"战斗中消耗 1 枚，召唤龙牙兵");
-            Item(1,"scroll","骑士密卷",run.Scrolls,"每份提升 5 点魔力上限");
-            Item(2,"sand","圣砂",run.SaintSand,"教会流通的货币");
-            Item(3,"bone","枯骨",run.Bones,"探索材料");
-            Item(4,"potion","治疗药剂",run.Potions,"恢复物品");
-            Plate(content,780,122,1,615,new Color(.2f,.35f,.45f,.3f));
-            Label(content,"装备收藏",818,100,420,58,27,Ink);
-            Gear(818,174,458,false);
-            Plate(content,818,410,458,224,Ink);
-            Texture(content,"Codex",832,428,174,174);
-            Label(content,"骑士密卷",1010,454,242,46,24,Brass);
-            Label(content,run.MordredRecruited ? "莫德雷德已加入" :
-                run.Scrolls>=2 ? "中心岛挑战已解锁" : "收集两份解锁挑战",1010,505,256,42,19,Pearl);
-            Label(content,run.Scrolls+"  /  3",1010,552,222,42,22,Brass);
-            Control(content,"查看英灵与卡组",818,672,458,64,()=>OpenPage(2));
+            Label(content,"探索物资",36,100,260,57,26,Pearl).fontStyle=FontStyle.Bold;
+            Label(content,"01    /    SUPPLIES",620,105,225,48,16,CardSurface.Grey,true);
+            Label(content,"装备收藏",865,100,400,57,26,Pearl).fontStyle=FontStyle.Bold;
+            Item(0,"龙牙",run.DragonTeeth,"每枚可召唤车、象、马或兵",Brass);
+            Item(1,"骑士密卷",run.Scrolls,"每份提升 5 点魔力上限",CardSurface.Mint);
+            Item(2,"圣砂",run.SaintSand,"教会流通的货币",Brass);
+            Item(3,"枯骨",run.Bones,"探索材料",new Color32(181,147,255,255));
+            Item(4,"治疗药剂",run.Potions,"恢复物品",CardSurface.Rose);
+            var book=CardSurface.Bind(Box(content,"Codex",574,464,253,284),Ink,CardSurface.Mint);
+            Plate(book,6,6,241,153,Pearl);
+            CardSurface.Icon(book,7,61,15,132);
+            Label(book,"密卷进度",15,162,150,47,21,Pearl).fontStyle=FontStyle.Bold;
+            Label(book,run.Scrolls+" / 3",171,162,73,47,20,CardSurface.Mint,true);
+            Label(book,run.MordredRecruited?"莫德雷德已加入":run.Scrolls>=2?"中心岛挑战已解锁":"收集两份解锁挑战",15,211,229,34,17,Pearl);
+            for(int i=0;i<3;i++) Plate(book,15+i*76,258,70,5,i<run.Scrolls?CardSurface.Mint:Row);
+
+            var profile=Plate(content,865,168,419,228,Ink).rectTransform;
+            CardSurface.Depth(profile,CardSurface.Mint);
+            Emblem(profile,6,6,207,216);
+            Label(profile,!run.ServantSummoned?"待召唤":run.Kit.Councillor?"皮城议员":"剑士",234,30,180,56,31,Pearl).fontStyle=FontStyle.Bold;
+            Label(profile,!run.ServantSummoned?"教堂祭坛":run.Kit.Councillor?"COUNCILLOR":"S A B E R",236,85,150,28,15,CardSurface.Mint);
+            Label(profile,"入场护盾   +"+run.Kit.Shield,234,150,182,35,18,Pearl);
+            Gear(865,414,419,false);
+            Control(content,"查看英灵与卡组",865,682,419,62,()=>OpenPage(2),true);
         }
 
-        void Item(int index,string icon,string name,int amount,string detail)
+        void Item(int index,string name,int amount,string detail,Color accent)
         {
-            int y=174+index*116;
-            Plate(content,40,y,698,100,new Color(1,1,1,.7f));
-            Plate(content,40,y,4,100,amount>0 ? Brass : new Color(.72f,.78f,.82f));
-            Seal(content,"ui_icon_"+icon,59,y+10,80);
-            Label(content,name,164,y+12,380,38,23,Ink);
-            Label(content,detail,164,y+52,440,34,18,Slate);
-            Label(content,"× "+amount,602,y,116,100,26,amount>0 ? Ink : Slate,true);
+            int x=36+index%3*269, y=168+index/3*296;
+            var c=CardSurface.Bind(Box(content,name,x,y,253,284),Ink,accent);
+            Plate(c,6,6,241,153,Pearl);
+            CardSurface.Icon(c,index,58,12,136);
+            Plate(c,6,159,241,4,accent);
+            Plate(c,6,6,43,33,Ink);
+            Label(c,"0"+(index+1),6,6,43,33,16,accent,true);
+            Label(c,name,15,166,158,46,22,Pearl).fontStyle=FontStyle.Bold;
+            Label(c,"× "+amount,158,166,80,46,22,accent,true);
+            Plate(c,6,216,241,61,PaperTone);
+            Label(c,detail,16,216,225,61,17,Ink);
         }
 
         void Gear(int x,int y,int width,bool edit)
         {
-            for (int i=0;i<2;i++)
+            for(int i=0;i<2;i++)
             {
-                int k=i, top=y+i*106;
+                int k=i;
                 bool owned=i==0 || run.Kit.HasScale;
                 bool worn=run.Kit.Equipped==i;
-                Plate(content,x,top,width,94,worn?Ink:new Color(1,1,1,.78f));
-                Seal(content,i==0 ? "ui_icon_shield" : "ui_icon_special",x+8,top+13,68);
-                Label(content,i==0 ? "巡礼徽章" : "龙鳞护符",x+88,top+12,190,34,21,worn?Brass:Ink);
-                Label(content,owned ? "入场护盾  +"+(i==0?12:24) : "首次击败普通敌人获得",x+88,top+48,220,31,17,worn?Pearl:Slate);
-                if (edit && owned)
-                    Control(content,worn?"卸下":"装备",x+width-110,top+22,96,50,()=>{run.Kit.Equip(k); OpenPage(2);},worn);
-                else Label(content,!owned?"未获得":worn?"已装备":"可装备",x+width-112,top,106,94,18,worn?Brass:Slate,true);
+                var edge=i==0?CardSurface.Mint:(Color)new Color32(181,147,255,255);
+                var c=Plate(content,x,y+i*108,width,92,Ink).rectTransform;
+                CardSurface.Depth(c,worn?edge:Slate,4);
+                Plate(c,6,6,80,80,Pearl);
+                CardSurface.Icon(c,5+i,13,13,66);
+                Label(c,i==0?"巡礼徽章":"龙鳞护符",100,11,180,34,21,worn?edge:Pearl).fontStyle=FontStyle.Bold;
+                Label(c,owned?"入场护盾  +"+(i==0?12:24)+(run.Kit.Councillor?"    攻击 +"+(i==0?2:6):""):"首次击败普通敌人获得",100,48,205,32,16,CardSurface.Grey);
+                if(edit && owned)
+                    Control(c,worn?"卸下":"装备",width-114,20,98,50,()=>{run.Kit.Equip(k); OpenPage(2);},!worn);
+                else Label(c,!owned?"未获得":worn?"已装备":"可装备",width-110,0,106,92,17,owned?edge:CardSurface.Grey,true);
             }
         }
 
         void Servant()
         {
             var deck = run.Kit.Deck(run.EffectiveManaCap);
-            Plate(content,34,108,614,200,Ink);
-            Texture(content,"Hex",37,110,196,196).color=Row;
-            Texture(content,"Vanguard",16,82,236,236);
+            CardSurface.Depth(Plate(content,34,108,614,200,Ink).rectTransform,CardSurface.Mint,5);
+            SkillFace.Print(content,5,34,108,188,200);
+            Plate(content,222,108,4,200,Brass);
             Label(content,"S A B E R",244,126,360,34,17,Brass);
             Label(content,"剑士",242,160,360,55,33,Pearl);
             Label(content,$"魔力上限  {deck.BattleManaCap}      入场护盾  {run.Kit.Shield}",244,224,395,34,19,Pearl);
             Label(content,run.MordredRecruited?"决战援军   /   莫德雷德":"装备栏   /   "+(run.Kit.Equipped<0?"未装备":run.Kit.Equipped==0?"巡礼徽章":"龙鳞护符"),244,259,380,32,17,Brass);
             Gear(680,108,606,true);
-            Label(content,"战斗卡组",36,324,180,56,26,Ink);
-            Label(content,$"{deck.TotalCards} 张     配置魔力   {deck.ConfiguredCost} / {deck.ManaBudget}",226,324,360,56,19,Slate);
-            Plate(content,554,349,490,7,new Color(.76f,.81f,.84f));
-            Plate(content,554,349,490f*deck.ConfiguredCost/deck.ManaBudget,7,Row);
+            Label(content,"战斗卡组",36,324,180,56,26,Pearl).fontStyle=FontStyle.Bold;
+            Label(content,$"{deck.TotalCards} 张     配置魔力   {deck.ConfiguredCost} / {deck.ManaBudget}",226,324,360,56,19,Pearl);
+            Plate(content,554,349,277,7,Slate);
+            Plate(content,554,349,277f*deck.ConfiguredCost/deck.ManaBudget,7,CardSurface.Mint);
+            Label(content,"下场生效   /   最少保留一张",851,324,254,56,17,CardSurface.Grey);
             Control(content,"恢复推荐",1114,329,172,46,()=>{deck.SetRecommendedLoadout(); OpenPage(2);});
             int i=0;
             foreach (var card in deck.Available)
             {
                 int count=deck.GetCount(card.Id);
                 int x=34+i*254;
-                bool special=card.IsNoblePhantasm;
-                var rim=special ? (Color)new Color32(187,133,52,255) : Ink;
-                Plate(content,x+3,396,236,342,new Color(.05f,.16f,.24f,.21f));
-                var c=Plate(content,x,390,236,342,rim).rectTransform;
-                c.name=card.Id;
-                var art=Plate(c,5,5,226,121,Color.white);
-                art.sprite=HGWArt.Get("ui_event_"+Illustration(card.Id));
-                Plate(c,5,126,226,3,Brass);
-                Texture(c,"Hex",7,5,57,57).color=Ink;
-                Label(c,card.ManaCost.ToString(),7,4,57,57,21,Brass,true);
-                Plate(c,5,129,226,148,Pearl);
-                Label(c,card.DisplayName,6,135,224,36,21,Ink,true).fontStyle=FontStyle.Bold;
-                Label(c,$"{(special?"宝具":card.OwnerId=="master"?"主角":"英灵")}   /   冷却 {card.CooldownRounds} 回合",6,170,224,29,16,Slate,true);
-                Label(c,Effect(card),16,201,204,69,17,Ink,true);
+                var c=Box(content,card.Id,x,385,230,324);
+                var hit=c.gameObject.AddComponent<Image>();
+                hit.color=Color.clear;
+                SkillFace.Build(c,font,card,false);
+                var controls=Plate(content,x,714,230,50,Ink).rectTransform;
                 void Adjust(int delta)
                 {
                     if (deck.TryChangeCount(card.Id,delta,out _)) OpenPage(2);
                 }
-                Control(c,"−",9,285,52,48,()=>Adjust(-1)).interactable=count>0 && deck.TotalCards>1;
-                Label(c,count+" / "+card.MaxCopies,62,285,112,48,22,Pearl,true);
-                Control(c,"+",175,285,52,48,()=>Adjust(1),true).interactable=count<card.MaxCopies &&
+                Control(controls,"−",0,0,55,50,()=>Adjust(-1)).interactable=count>0 && deck.TotalCards>1;
+                Label(controls,count+" / "+card.MaxCopies,55,0,120,50,21,Pearl,true);
+                Control(controls,"+",175,0,55,50,()=>Adjust(1),true).interactable=count<card.MaxCopies &&
                     deck.ConfiguredCost+card.ManaCost<=deck.ManaBudget;
                 i++;
             }
-            Label(content,"变更自动应用于下一场战斗    ·    至少保留一张卡",34,740,1252,34,16,Slate,true);
-        }
-
-        static string Illustration(string id) => id switch
-        {
-            "master_missile"=>"special_01", "servant_burst"=>"combat_01",
-            "servant_step"=>"intel_01", "servant_guard"=>"church_01", _=>"combat_03"
-        };
-
-        static string Effect(HGW.Tactical.BattleSkillDefinition card)
-        {
-            if (card.IsNoblePhantasm)
-                return $"消耗 100 宝具能量\n{card.Range} 格内造成 {card.Damage} 伤害";
-            if (card.MoveDistance>0) return $"英灵移动 {card.MoveDistance} 格以内\n不消耗普通移动次数";
-            if (card.ShieldAmount>0) return $"为 {card.Range} 格内友军\n提供 {card.ShieldAmount} 点护盾";
-            return $"对 {card.Range} 格内敌人\n造成 {card.Damage} 点伤害";
         }
     }
 }
-

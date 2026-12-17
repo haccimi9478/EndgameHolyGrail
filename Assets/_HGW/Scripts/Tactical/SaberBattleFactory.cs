@@ -18,10 +18,10 @@ namespace HGW.Tactical
                 return CreateSaberFinal(run);
             }
 
-            return CreateStandardBattle(run);
+            return CreateStandardBattle(run, mapEvent.Type == MapEventType.Combat ? IslandCampaign.Find(mapEvent.Id) : null);
         }
 
-        private static TacticalBattleState CreateStandardBattle(ChallengeRunState run)
+        private static TacticalBattleState CreateStandardBattle(ChallengeRunState run, IslandCampaign.Encounter group)
         {
             var battle = new TacticalBattleState(8, BattleScenarioType.Standard);
             battle.AddUnit(new BattleUnitState(
@@ -43,6 +43,13 @@ namespace HGW.Tactical
                 40,
                 2,
                 2));
+
+            if (group!=null)
+            {
+                group.Deploy(battle);
+                battle.BeginDeployment();
+                return battle;
+            }
 
             var phantom = run.Day >= 4;
             battle.AddUnit(new BattleUnitState(
@@ -178,7 +185,7 @@ namespace HGW.Tactical
                 false,
                 1,
                 false,
-                true));
+                true, ability:EnemyAbility.Heal));
             battle.AddUnit(new BattleUnitState(
                 "lancelot",
                 "兰斯洛特",
@@ -191,7 +198,7 @@ namespace HGW.Tactical
                 false,
                 1,
                 false,
-                true));
+                true, ability:EnemyAbility.Burst));
             battle.AddUnit(new BattleUnitState(
                 "agravain",
                 "阿格规文",
@@ -204,7 +211,7 @@ namespace HGW.Tactical
                 false,
                 1,
                 false,
-                true));
+                true, ability:EnemyAbility.Ward));
 
             battle.AddCover(new GridPosition(3, 1));
             battle.AddCover(new GridPosition(3, 3));
