@@ -1,5 +1,15 @@
 # 终焉圣杯战争 · 群岛沙盘
 
+## 当前可玩地图
+
+用 Blender 5.3.1 打开 [Sanctuary.blend](Sanctuary/Sanctuary.blend) 查看新版教堂、中心塔、祭坛、地形、林地、石拱桥和地图棋子。[教堂庭院渲染](Sanctuary/AbbeyCourt.png) 展示模型造型。云雾、格子纹理、交互物实例和光影由 Unity 的 GameBoard 场景负责。
+
+在本目录执行 `D:/blender/blender.exe -b --factory-startup --python-exit-code 1 -P sanctuary.py -- proof`，会读取原始布局 `GrailMap.blend` 和 Unity 的 `ExplorationGrid.json`，重新生成 `Sanctuary` 目录内的源场景、预览和 8 个 FBX。手工修改过的场景请先另存。脚本不会改动 Unity 文件。
+
+将 `GrailMap_Static.fbx` 和 `CoastBridges.fbx` 放入 `Assets/_HGW/Art/Locations/GrailMap`。其余六份 FBX 放入 `Assets/_HGW/Resources/IslandPieces`。保留原有 .meta 和节点名。场景禁用旧的 `Batch_22_Bridges`，实际八座桥由 `CoastBridges` 提供。运行时由关卡表决定交叉双剑等交互物的位置，Blender 文件中每种只展示一个实例。
+
+## 初版地图与四视图归档
+
 先用浏览器打开 [Index.html](Index.html) 预览事件落点、搜索对象或查看四视图。用 Blender 5.3.1 打开 [GrailMap.blend](GrailMap.blend) 可修改场景。源文件用材质颜色显示实体，按 F12 渲染可见程序化海水、光影。需要查看空物体时，在视图右上角打开叠加层。
 
 ## 选哪份文件

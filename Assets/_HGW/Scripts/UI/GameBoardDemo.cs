@@ -207,7 +207,7 @@ private void BeginRun()
             layout.childForceExpandWidth = false;
             layout.childForceExpandHeight = false;
 
-            var title = CreateText(header, "终焉圣杯战争", 36, 68, 430, TextAnchor.MiddleLeft, TextColor);
+            var title = CreateText(header, "棋灵决", 36, 68, 430, TextAnchor.MiddleLeft, TextColor);
             title.fontStyle = FontStyle.Bold;
 
             dayText = CreateText(header, string.Empty, 22, 68, 190, TextAnchor.MiddleCenter, AccentHoverColor);

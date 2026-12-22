@@ -60,10 +60,13 @@ def finish(name):
     verts.clear();faces.clear();colors.clear()
     return obj
 def export(name,*objs):
+    # Only the ward is shared with the current cliff board.
+    folder=dest if name=='Ward' else out/'ModelExports'
+    folder.mkdir(exist_ok=True)
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs:o.select_set(True)
     bpy.context.view_layer.objects.active=objs[0]
-    bpy.ops.export_scene.fbx(filepath=str(dest/(name+'.fbx')),use_selection=True,axis_forward='-Z',axis_up='Y',bake_space_transform=True,bake_anim=False,add_leaf_bones=False)
+    bpy.ops.export_scene.fbx(filepath=str(folder/(name+'.fbx')),use_selection=True,axis_forward='-Z',axis_up='Y',bake_space_transform=True,bake_anim=False,add_leaf_bones=False)
 box('Marble',0,0,-.15,.983,.983,.15,.029)
 tile=finish('Ashlar')
 export('Ashlar',tile)
@@ -195,4 +198,3 @@ scene.render.resolution_x=1280;scene.render.resolution_y=900
 scene.render.filepath='//Court.png'
 bpy.ops.wm.save_as_mainfile(filepath=str(out/'TideCourt.blend'))
 bpy.ops.render.render(write_still=True)
-

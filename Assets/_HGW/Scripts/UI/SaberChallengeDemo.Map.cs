@@ -119,7 +119,7 @@ namespace HGW.ChallengeUI
             bar.rectTransform.anchorMax = Vector2.one;
             bar.rectTransform.sizeDelta = new Vector2(-Margin * 2, 62);
             Plate(bar.transform, "Gold", 0, 0, 4, 62, Gold);
-            Line(bar.transform, "终焉圣杯战争", 25, 0, 216, 62, 26, TextColor).fontStyle = FontStyle.Bold;
+            Line(bar.transform, "棋灵决", 25, 0, 216, 62, 26, TextColor).fontStyle = FontStyle.Bold;
             Plate(bar.transform, "Divider", 225, 19, 1, 24, HGWPalette.Line1);
             headerText = Line(bar.transform, "召唤准备    /    SABER", 250, 0, 410, 62, 20, Gold);
             resourceText = CreateText(bar.transform, "关底挑战    /    亚瑟王与圆桌骑士", 18, 62, 840, TextAnchor.MiddleRight, TextColor);

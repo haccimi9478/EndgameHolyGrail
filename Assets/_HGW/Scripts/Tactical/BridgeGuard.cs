@@ -5,7 +5,10 @@ namespace HGW.Tactical
         public const string GuardId = "bridge_guard";
         public bool IsBridgeBattle => enemies.Count == 1 && enemies[0].Id == GuardId;
 
-        public bool CanAttack(BattleUnitState attacker, BattleUnitState target)
+        public bool CanAttack(BattleUnitState attacker, BattleUnitState target) =>
+            attacker != null && attacker == ActiveUnit && !attacker.IsAutomatic && ValidStrike(attacker, target);
+
+        private bool ValidStrike(BattleUnitState attacker, BattleUnitState target)
         {
             if (IsFinished || !DeploymentComplete || attacker == null || !attacker.IsAlive ||
                 attacker.HasAttacked || target == null || !target.IsAlive || attacker.Team == target.Team) return false;

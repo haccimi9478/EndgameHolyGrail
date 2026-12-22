@@ -41,7 +41,7 @@ namespace HGW.ChallengeUI
         readonly List<Beat> sequence=new();
         readonly Stack<Beat> spare=new();
         bool wasCannon;
-        static float MotionDelta => Mathf.Min(Time.unscaledDeltaTime,.05f);
+        static float MotionDelta => Mathf.Min(Time.deltaTime,.05f)*DemoSettings.Current.ActionScale;
         static float Ease(float t) => t*t*(3-2*t);
         static float Out(float t) => 1-(1-t)*(1-t)*(1-t);
         static float Arch(float t) => 4*t*(1-t);
@@ -80,42 +80,42 @@ namespace HGW.ChallengeUI
             sequence.Add(beat);
         }
 
-        void Present(string message,bool enemy=false)
+        void Present(string message,bool advance=false)
         {
             resolving=true;
             ClearBorders();
             commands.interactable=false;
-            actionButtonText.text=enemy?"敌方行动":"行动中";
-            logText.text=message;
-            StartCoroutine(Playback(enemy,message));
+            actionButtonText.text=advance?"行动交接":"行动中";
+            Message=null;
+            aimLabel.transform.parent.gameObject.SetActive(false);
+            StartCoroutine(Playback(advance,message));
         }
 
         void Announce(Beat beat)
         {
             bool ally=beat.actor.Team==BattleTeam.Ally;
             string verb=beat.kind switch {
-                Kind.Move=>"移动",Kind.Strike=>beat.Pawn?"自动普攻":"普攻",
+                Kind.Move=>"移动",Kind.Strike=>beat.Pawn?"自动普攻":"普攻",Kind.Counter=>"荆棘反击",
                 Kind.Heal=>"治疗",Kind.Ward=>"护盾",Kind.Beam=>"王炮",Kind.Burst=>"剑气",
                 Kind.ComboFinish=>"变形追击",_=>beat.card.DisplayName
             };
             string note=beat.actor.DisplayName+"   /   "+verb+"    "+Cell(beat.aim);
             actionButtonText.text=ally?"行动中":"敌方行动";
-            selectedText.text=note+"\n\n"+(beat.Pawn?"十字相邻，自动出击":beat.card?.Description??Rule(beat.actor));
             if(battle.IsBridgeBattle)
             {
                 phaseText.text=ally?"我方行动":"敌方行动";
-                phaseText.color=ally?CardSurface.Mint:CardSurface.Rose;
+                phaseText.color=ally?IvoryRelief.Blue:IvoryRelief.Wine;
                 planText.text=note;
             }
-            logText.text=note;
             if (!battle.IsBridgeBattle) forecastText.text=note;
         }
 
-        IEnumerator Playback(bool enemy,string message)
+        IEnumerator PlaySequence()
         {
             foreach(var beat in sequence)
             {
                 Announce(beat);
+                DemoMenu.Sound(beat.kind==Kind.Move, beat.card!=null);
                 var piece=pieces[beat.actor];
                 if(beat.kind==Kind.Move)
                 {
@@ -124,18 +124,42 @@ namespace HGW.ChallengeUI
                 }
                 yield return Perform(beat,piece);
             }
-            if(sequence.Count==0) yield return Pause(.08f);
+        }
+
+        IEnumerator Playback(bool advance,string message)
+        {
+            if (sequence.Count>0) yield return PlaySequence();
+            if (advance)
+            {
+                while (!battle.IsFinished && !battle.PlayerActing)
+                {
+                    var enemy = battle.ActiveUnit;
+                    UpdateInitiative();
+                    RefreshUnits();
+                    FocusPortrait(enemy);
+                    LightCell(enemy.Position,Field.Selected);
+                    actionButtonText.text="敌方行动";
+                    if (battle.IsBridgeBattle) phaseText.text="黑车行动";
+                    else forecastText.text=enemy.DisplayName+"   /   行动中";
+                    yield return Pause(TravelTime);
+                    Snapshot();
+                    battle.ResolveEnemyTurn();
+                    if (sequence.Count>0) yield return PlaySequence();
+                    ClearLights();
+                }
+                if (!battle.IsFinished)
+                {
+                    selectedUnit=battle.ActiveUnit;
+                    UpdateInitiative();
+                    yield return Pause(TravelTime);
+                }
+            }
             if(battle.IsFinished) yield return Pause(.21f);
             resolving=false;
             commands.interactable=true;
-            if(battle.IsBridgeBattle) phaseText.color=CardSurface.Mint;
+            if(battle.IsBridgeBattle) phaseText.color=IvoryRelief.Blue;
             if(selectedUnit!=null && !selectedUnit.IsAlive) selectedUnit=null;
-            if(!enemy && sequence.Count==1 && !sequence[0].Pawn) logText.text=message;
-            if(enemy && !battle.IsFinished)
-            {
-                selectedUnit??=FindUnitById("servant")??FindUnitById("master");
-                logText.text=$"第 {battle.Round} 回合，轮到我方行动。";
-            }
+            if(!advance && sequence.Count==1 && !sequence[0].Pawn) Message=message;
             Refresh();
             if(battle.IsFinished)
             {
@@ -238,7 +262,7 @@ namespace HGW.ChallengeUI
             Impact(beat,style,color);
             if(beat.Pawn && shown!=null && selectedUnit==beat.actor && faces.Count==1)
                 faces[0].State(battle.Skills[slots[0]],false,false,false,true,true);
-            if(beat.Pawn) logText.text="龙牙兵自动出击   /   "+Cell(beat.from)+"  →  "+Cell(beat.aim);
+            if(beat.Pawn) Message="龙牙兵自动出击   /   "+Cell(beat.from)+"  →  "+Cell(beat.aim);
             foreach(var change in beat.changes) ApplyHit(change,beat,color);
             float hold=beat.Pawn?.072f:.035f;
             yield return Pause(hold);
@@ -273,7 +297,7 @@ namespace HGW.ChallengeUI
             {
                 badge.hp=hit.end.hp;
                 badge.label.text=u.DisplayName+"  "+badge.hp;
-                badge.bar.sizeDelta=new Vector2(138f*badge.hp/u.MaxHealth,6);
+                badge.bar.sizeDelta=new Vector2(138f*badge.hp/u.MaxHealth,4);
                 badges[u]=badge;
                 if(battle.IsBridgeBattle && u.Id==TacticalBattleState.GuardId)
                 {
@@ -329,7 +353,7 @@ namespace HGW.ChallengeUI
         {
             var panel=Panel(battleRoot.transform,"PawnResponse",Vector2.one*.5f,0,0,142,34,Navy);
             CardSurface.Depth(panel,Gilt,3);
-            var label=Caption(panel,"龙牙兵  ·  自动普攻",15,0,0,142,34,Gilt);
+            var label=Caption(panel,"龙牙兵  ·  自动普攻",14,0,0,142,34,IvoryRelief.Letter);
             label.alignment=TextAnchor.MiddleCenter;
             label.fontStyle=FontStyle.Bold;
             var fade=panel.gameObject.AddComponent<CanvasGroup>();

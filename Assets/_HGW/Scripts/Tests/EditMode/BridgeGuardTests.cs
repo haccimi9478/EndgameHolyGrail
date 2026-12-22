@@ -41,6 +41,8 @@ namespace HGW.Tests
             Assert.AreEqual(1,b.Round);
             Assert.AreEqual(guard.MaxHealth,guard.Health);
             Assert.IsTrue(b.CompleteDeployment());
+            Assert.AreSame(guard,b.ActiveUnit);
+            b.ResolveEnemyTurn();
             Assert.IsTrue(b.TryAttack(b.Allies[1],guard));
             Assert.IsFalse(b.TryAttack(b.Allies[1],guard));
         }
@@ -53,13 +55,15 @@ namespace HGW.Tests
             var p=b.PreviewGuard();
             Assert.AreEqual(Cell(4),p.Destination);
             Assert.IsFalse(p.Strikes);
-            b.EndPlayerTurn();
+            InitiativeTests.AdvanceTo(b,b.Enemies[0]);
+            b.ResolveEnemyTurn();
             Assert.AreEqual(p.Destination,b.Enemies[0].Position);
             p=b.PreviewGuard();
             Assert.IsTrue(p.Strikes);
             Assert.AreSame(b.Allies[1],p.Target);
             p.Target.AddShield(10);
-            b.EndPlayerTurn();
+            InitiativeTests.AdvanceTo(b,b.Enemies[0]);
+            b.ResolveEnemyTurn();
             Assert.AreEqual(p.Destination,b.Enemies[0].Position);
             Assert.AreEqual(146,p.Target.Health);
             Assert.AreEqual(0,p.Target.Shield);
@@ -78,10 +82,15 @@ namespace HGW.Tests
                 Assert.IsFalse(b.IsCover(cell));
                 Assert.IsFalse(b.IsOccupied(cell));
             }
+            b.ResolveEnemyTurn();
+            Assert.AreEqual(intent.Destination,b.Enemies[0].Position);
+            InitiativeTests.AdvanceTo(b,b.Allies[0]);
             Assert.IsTrue(b.TryMove(b.Allies[0],Cell(2,3)));
-            Assert.AreSame(b.Allies[0],b.PreviewGuard().Target);
+            var next = b.PreviewGuard();
+            Assert.AreSame(b.Allies[0],next.Target);
             b.EndPlayerTurn();
-            Assert.AreEqual(Cell(6,3),b.Enemies[0].Position);
+            b.ResolveEnemyTurn();
+            Assert.AreEqual(next.Destination,b.Enemies[0].Position);
         }
 
         [TestCase(false)]
@@ -91,14 +100,17 @@ namespace HGW.Tests
             var b=Create(council);
             b.CompleteDeployment();
             var guard=b.Enemies[0];
+            b.ResolveEnemyTurn();
             Assert.IsTrue(b.TryMove(b.Allies[1],Cell(3)));
-            Assert.IsTrue(b.TryMove(b.Allies[0],Cell(2,3)));
-            b.EndPlayerTurn();
-            for(int n=0;n<4 && !b.IsFinished;n++)
+            for(int n=0;n<18 && !b.IsFinished;n++)
             {
-                b.TryAttack(b.Allies[1],guard);
-                b.TryAttack(b.Allies[0],guard);
-                b.EndPlayerTurn();
+                if (b.PlayerActing)
+                {
+                    var actor=b.ActiveUnit;
+                    if (actor.IsProtagonist && actor.Position.X==1) b.TryMove(actor,Cell(2,3));
+                    b.TryAttack(actor,guard);
+                }
+                InitiativeTests.Step(b);
             }
             Assert.IsTrue(b.PlayerWon);
             Assert.IsFalse(b.TryAttack(b.Allies[0],guard));
@@ -111,11 +123,11 @@ namespace HGW.Tests
             var b=Create();
             b.CompleteDeployment();
             b.Allies[1].TakeDamage(1000);
-            for(int i=0;i<8;i++) b.EndPlayerTurn();
+            for(int i=0;i<40 && !b.IsFinished;i++) InitiativeTests.Step(b);
             Assert.AreEqual(BattleEndReason.ProtagonistRetreated,b.EndReason);
             b=Create();
             b.CompleteDeployment();
-            for(int i=0;i<8;i++) b.EndPlayerTurn();
+            for(int i=0;i<40 && !b.IsFinished;i++) InitiativeTests.Step(b);
             Assert.AreEqual(BattleEndReason.RoundLimit,b.EndReason);
             Assert.IsFalse(b.PlayerWon);
         }

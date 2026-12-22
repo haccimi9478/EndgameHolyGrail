@@ -75,9 +75,10 @@ namespace HGW.Tests
                 }
                 var lead=b.Enemies[0];
                 Assert.AreEqual(group.Focus,lead.Piece);
+                InitiativeTests.AdvanceTo(b,lead);
                 var intent=b.PreviewEnemy(lead);
                 Assert.NotNull(intent.Target,group.Id);
-                b.EndPlayerTurn();
+                b.ResolveEnemyTurn();
                 Assert.AreEqual(intent.Destination,lead.Position,group.Id);
                 Assert.False(b.IsFinished,group.Id);
             }
@@ -88,10 +89,10 @@ namespace HGW.Tests
         {
             var b=Create("Cape");
             b.Enemies[0].TakeDamage(999);
-            b.EndPlayerTurn();
+            InitiativeTests.Step(b);
             Assert.False(b.IsFinished);
             b.Enemies[1].TakeDamage(999);
-            b.EndPlayerTurn();
+            InitiativeTests.Step(b);
             Assert.AreEqual(BattleEndReason.EnemiesDefeated,b.EndReason);
         }
 
@@ -101,20 +102,24 @@ namespace HGW.Tests
             var heal=Create("East");
             var pawn=heal.Enemies[1];
             pawn.TakeDamage(20);
-            heal.EndPlayerTurn();
+            InitiativeTests.AdvanceTo(heal,heal.Enemies[0]);
+            heal.ResolveEnemyTurn();
             Assert.AreEqual(pawn.MaxHealth-20,pawn.Health);
-            heal.EndPlayerTurn();
+            InitiativeTests.AdvanceTo(heal,heal.Enemies[0]);
+            heal.ResolveEnemyTurn();
             Assert.AreEqual(pawn.MaxHealth-8,pawn.Health);
             var ward=Create("Shoal");
-            ward.EndPlayerTurn();
-            ward.EndPlayerTurn();
+            InitiativeTests.AdvanceTo(ward,ward.Enemies[0]);
+            ward.ResolveEnemyTurn();
+            InitiativeTests.AdvanceTo(ward,ward.Enemies[0]);
+            ward.ResolveEnemyTurn();
             foreach(var u in ward.Enemies) Assert.AreEqual(10,u.Shield);
             var burst=Create("North");
             int afterBurst=0;
             burst.ActionResolved+=(kind,u,p,skill)=>{
                 if (kind==TacticalBattleState.ActionKind.Burst) afterBurst=burst.Allies[1].Health;
             };
-            burst.EndPlayerTurn();
+            burst.ResolveEnemyTurn();
             Assert.AreEqual(burst.Allies[1].MaxHealth-12,afterBurst);
         }
     }

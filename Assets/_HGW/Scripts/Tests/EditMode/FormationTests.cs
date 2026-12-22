@@ -39,6 +39,8 @@ namespace HGW.Tests
             Assert.AreEqual(2,b.Skills.Count(s=>s.Definition.OwnerId==king.Id));
             Assert.IsFalse(b.TryUseSkill(field,king.Position,out _));
             b.CompleteDeployment();
+            InitiativeTests.AdvanceTo(b,king);
+            b.Enemies[0].Position=P(6);
             var forecast=new List<GridPosition>();
             b.SkillFootprint(field,king.Position,forecast,out _);
             CollectionAssert.AreEquivalent(new[]{king.Position,queen.Position},forecast);
@@ -69,16 +71,45 @@ namespace HGW.Tests
             b.Enemies[1].Position=P(3,4);
             int shot=Slot(b,a),ward=Slot(b,b.Allies[0],1);
             Assert.IsTrue(b.TryUseSkill(shot,P(3,0),out _));
+            Assert.IsFalse(b.SkillReady(Slot(b,other),out _));
+            b.EndPlayerTurn();
             Assert.IsTrue(b.SkillReady(Slot(b,other),out _));
-            Assert.IsTrue(b.TryUseSkill(ward,P(1),out _));
+            b.EndPlayerTurn();
             Assert.IsTrue(b.TryUseSkill(0,P(3,4),out _));
             Assert.IsTrue(b.Cannon);
-            Assert.IsFalse(b.SkillReady(Slot(b,other),out _));
             Assert.AreEqual(2,b.Skills[shot].CooldownRemaining);
+            InitiativeTests.AdvanceTo(b,b.Allies[0]);
+            Assert.IsTrue(b.TryUseSkill(ward,P(1),out _));
             b.EndPlayerTurn();
+            Assert.AreSame(a,b.ActiveUnit);
             Assert.AreEqual(1,b.Skills[shot].CooldownRemaining);
-            Assert.AreEqual(2,b.Skills[ward].CooldownRemaining);
+            Assert.AreEqual(3,b.Skills[ward].CooldownRemaining);
+            b.EndPlayerTurn();
             Assert.IsTrue(b.SkillReady(Slot(b,other),out _));
+            InitiativeTests.AdvanceTo(b,b.Allies[0]);
+            Assert.AreEqual(2,b.Skills[ward].CooldownRemaining);
+        }
+
+        [Test]
+        public void ArrowAndVolleyForecastUseDifferentPierceAndPerVictimDefences()
+        {
+            var b=Battle();
+            var rook=Add(b,ChessPiece.Rook);
+            b.CompleteDeployment();
+            var front=b.Enemies[0];
+            var back=b.Enemies[1];
+            front.Position=P(3,0);
+            back.Position=P(3,1);
+            front.DamageReduction=24;
+            back.AddShield(5);
+            var volley=Slot(b,rook,1);
+            Assert.AreEqual(30,b.PreviewHealthLoss(Slot(b,rook),front.Position,front,out _));
+            Assert.AreEqual(0,b.PreviewHealthLoss(volley,front.Position,front,out _));
+            Assert.AreEqual(17,b.PreviewHealthLoss(volley,front.Position,back,out int shield));
+            Assert.AreEqual(5,shield);
+            Assert.IsTrue(b.TryUseSkill(volley,front.Position,out _));
+            Assert.AreEqual(100,front.Health);
+            Assert.AreEqual(63,back.Health);
         }
 
         [Test]
@@ -102,10 +133,11 @@ namespace HGW.Tests
             var b=Battle();
             var bishop=Add(b,ChessPiece.Bishop);
             var pawn=Add(b,ChessPiece.Pawn);
+            b.CompleteDeployment();
+            InitiativeTests.AdvanceTo(b,bishop);
             bishop.Position=P(2,2);
             pawn.Position=P(5,2);
             b.Enemies[0].Position=P(3,2);
-            b.CompleteDeployment();
             Assert.IsFalse(b.TryUseSkill(Slot(b,bishop),P(1,4),out _));
             Assert.IsTrue(b.TryUseSkill(Slot(b,bishop),P(1),out _));
             Assert.AreEqual(32,b.Allies[0].Shield);
@@ -113,7 +145,7 @@ namespace HGW.Tests
             Assert.AreEqual(P(4,2),b.Enemies[0].Position);
             Assert.AreEqual(58,b.Enemies[0].Health);
             Assert.IsTrue(pawn.HasAttacked);
-            Assert.AreEqual(2,b.SkillCardsUsedThisRound);
+            Assert.AreEqual(2,b.SkillCardsUsedThisTurn);
         }
 
         [Test]
@@ -139,14 +171,16 @@ namespace HGW.Tests
             var b=Battle();
             var pawn=Add(b,ChessPiece.Pawn);
             var enemy=b.Enemies[0];
-            enemy.Position=P(2,0);
+            // The enemy pawn wins the speed tie by entry order. Let it approach first.
+            enemy.Position=P(movePawn?3:2,0);
             Assert.AreEqual(1,b.Skills.Count(s=>s.Definition.OwnerId==pawn.Id));
             b.CompleteDeployment();
+            InitiativeTests.AdvanceTo(b,movePawn?pawn:enemy);
             Assert.IsFalse(b.TryUseSkill(Slot(b,pawn),enemy.Position,out _));
             Assert.IsTrue(b.TryMove(movePawn?pawn:enemy,P(1,0)));
             Assert.AreEqual(82,enemy.Health);
             Assert.IsFalse(b.TryAttack(pawn,enemy));
-            Assert.AreEqual(0,b.SkillCardsUsedThisRound);
+            Assert.AreEqual(0,b.SkillCardsUsedThisTurn);
             Assert.AreEqual(100,b.Mana);
             b.EndPlayerTurn();
             Assert.AreEqual(82,enemy.Health);

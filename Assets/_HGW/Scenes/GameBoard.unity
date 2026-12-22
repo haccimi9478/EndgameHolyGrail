@@ -20,7 +20,7 @@ RenderSettings:
   m_FogDensity: 0.01
   m_LinearFogStart: 0
   m_LinearFogEnd: 300
-  m_AmbientSkyColor: {r: 0.3647059, g: 0.4, b: 0.46666667, a: 1}
+  m_AmbientSkyColor: {r: 0.3764706, g: 0.42352942, b: 0.49803922, a: 1}
   m_AmbientEquatorColor: {r: 0.114, g: 0.125, b: 0.133, a: 1}
   m_AmbientGroundColor: {r: 0.047, g: 0.043, b: 0.035, a: 1}
   m_AmbientIntensity: 1
@@ -161,7 +161,7 @@ Camera:
   m_Enabled: 1
   serializedVersion: 2
   m_ClearFlags: 2
-  m_BackGroundColor: {r: 0.08235294, g: 0.20392157, b: 0.31764707, a: 1}
+  m_BackGroundColor: {r: 0.6509804, g: 0.72156864, b: 0.80784315, a: 1}
   m_projectionMatrixMode: 1
   m_GateFitMode: 2
   m_FOVAxisMode: 0
@@ -263,7 +263,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 517021972}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.10387083, y: -0.8642768, z: 0.19953403, w: 0.449914}
+  m_LocalRotation: {x: 0.22005528, y: -0.3245838, z: 0.07792567, w: 0.9165963}
   m_LocalPosition: {x: 0, y: 14, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -280,8 +280,8 @@ Light:
   m_Enabled: 1
   serializedVersion: 13
   m_Type: 1
-  m_Color: {r: 0.6431373, g: 0.7764706, b: 1, a: 1}
-  m_Intensity: 0.19
+  m_Color: {r: 0.7607843, g: 0.84705883, b: 1, a: 1}
+  m_Intensity: 0.142
   m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -489,6 +489,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -7266220913917490214, guid: eabe1c3dcec4f2a429c0c92e5f2a2acb, type: 3}
+      propertyPath: m_Name
+      value: 09_Clouds
+      objectReference: {fileID: 0}
     - target: {fileID: -6108156105058825882, guid: eabe1c3dcec4f2a429c0c92e5f2a2acb, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
@@ -509,6 +513,14 @@ PrefabInstance:
       propertyPath: 'm_Materials.Array.data[4]'
       value: 
       objectReference: {fileID: 2100000, guid: 54d28b4a341ffdd45afe60d2f86fc37b, type: 2}
+    - target: {fileID: -5836791989460127156, guid: eabe1c3dcec4f2a429c0c92e5f2a2acb, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 2.6
+      objectReference: {fileID: 0}
+    - target: {fileID: -5836791989460127156, guid: eabe1c3dcec4f2a429c0c92e5f2a2acb, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 2.6
+      objectReference: {fileID: 0}
     - target: {fileID: -3386433169979503468, guid: eabe1c3dcec4f2a429c0c92e5f2a2acb, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
@@ -569,6 +581,10 @@ PrefabInstance:
       propertyPath: 'm_Materials.Array.data[3]'
       value: 
       objectReference: {fileID: 2100000, guid: 54d28b4a341ffdd45afe60d2f86fc37b, type: 2}
+    - target: {fileID: -288631708846309261, guid: eabe1c3dcec4f2a429c0c92e5f2a2acb, type: 3}
+      propertyPath: m_CastShadows
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: -203589844434435700, guid: eabe1c3dcec4f2a429c0c92e5f2a2acb, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
@@ -653,6 +669,10 @@ PrefabInstance:
       propertyPath: 'm_Materials.Array.data[4]'
       value: 
       objectReference: {fileID: 2100000, guid: 54d28b4a341ffdd45afe60d2f86fc37b, type: 2}
+    - target: {fileID: 4193030085534796480, guid: eabe1c3dcec4f2a429c0c92e5f2a2acb, type: 3}
+      propertyPath: m_Name
+      value: CloudDeck
+      objectReference: {fileID: 0}
     - target: {fileID: 6686024182284100662, guid: eabe1c3dcec4f2a429c0c92e5f2a2acb, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
@@ -713,6 +733,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1312938512}
   - component: {fileID: 1312938513}
+  - component: {fileID: 1312938514}
   m_Layer: 0
   m_Name: GameBoard
   m_TagString: Untagged
@@ -755,6 +776,19 @@ MonoBehaviour:
   moveSpeed: 3.5
   panSpeed: 6
   zoomRange: {x: 2.8, y: 7.35}
+--- !u!114 &1312938514
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1312938510}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a61126bdd522409797faa3433a1d6290, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: HGW.Runtime::HGW.ChallengeUI.DemoMenu
+  titleScene: 0
 --- !u!1 &1760144781
 GameObject:
   m_ObjectHideFlags: 0
@@ -766,7 +800,7 @@ GameObject:
   - component: {fileID: 1760144782}
   - component: {fileID: 1760144783}
   m_Layer: 0
-  m_Name: ChallengeLight
+  m_Name: Island Sun
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -780,7 +814,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1760144781}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.37272382, y: 0.39890078, z: -0.18178955, w: 0.8178678}
+  m_LocalRotation: {x: 0.18124306, y: 0.79690456, z: -0.29004955, w: 0.49796125}
   m_LocalPosition: {x: 0, y: 15, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -797,8 +831,8 @@ Light:
   m_Enabled: 1
   serializedVersion: 13
   m_Type: 1
-  m_Color: {r: 1, g: 0.96862745, b: 0.9137255, a: 1}
-  m_Intensity: 0.8
+  m_Color: {r: 1, g: 0.9490196, b: 0.8627451, a: 1}
+  m_Intensity: 0.985
   m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -807,9 +841,9 @@ Light:
     m_Type: 2
     m_Resolution: -1
     m_CustomResolution: 4096
-    m_Strength: 0.68
-    m_Bias: 0.048
-    m_NormalBias: 0.27
+    m_Strength: 0.77
+    m_Bias: 0.033
+    m_NormalBias: 0.21
     m_NearPlane: 0.2
     m_CullingMatrixOverride:
       e00: 1

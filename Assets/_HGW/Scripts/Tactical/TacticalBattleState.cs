@@ -30,7 +30,7 @@ namespace HGW.Tactical
     }
 
     [Serializable]
-    public readonly struct GridPosition
+    public readonly struct GridPosition : IEquatable<GridPosition>
     {
         public int X { get; }
         public int Y { get; }
@@ -40,6 +40,10 @@ namespace HGW.Tactical
             X = x;
             Y = y;
         }
+
+        public bool Equals(GridPosition other) => X == other.X && Y == other.Y;
+        public override bool Equals(object obj) => obj is GridPosition other && Equals(other);
+        public override int GetHashCode() => unchecked(X * 397 ^ Y);
 
         public int ManhattanDistance(GridPosition other)
         {
@@ -58,11 +62,22 @@ namespace HGW.Tactical
         public string DisplayName { get; internal set; }
         public BattleTeam Team { get; }
         public GridPosition Position { get; set; }
-        public int MaxHealth { get; }
+        public int MaxHealth { get; private set; }
         public int Health { get; private set; }
-        public int Attack { get; }
+        public int Attack { get; private set; }
+        public int Retaliation { get; private set; }
+        internal void Empower(int health,int attack=0,int reduction=0,int counter=0)
+        {
+            MaxHealth+=health;
+            Health+=health;
+            Attack+=attack;
+            DamageReduction+=reduction;
+            Retaliation=counter;
+        }
         public int AttackRange { get; internal set; }
         public int MoveDistance { get; }
+        public int Speed { get; internal set; }
+        public int TurnsTaken { get; internal set; }
         public bool IsProtagonist { get; }
         public bool IsBoss { get; }
         public bool IsKnight { get; }
@@ -94,6 +109,7 @@ namespace HGW.Tactical
         {
             Id = id;
             Piece = piece ?? ChessRules.Role(id);
+            Speed = BattleSpeed.Base(Piece);
             Ability = ability;
             DisplayName = displayName;
             Team = team;
@@ -119,28 +135,13 @@ namespace HGW.Tactical
 
         public int TakeDamage(int amount, int pierce = 0)
         {
-            if (!IsAlive)
-            {
-                return 0;
-            }
-
-            var incoming = Math.Max(0, amount - Math.Max(0, DamageReduction - pierce));
-            var absorbed = Math.Min(Shield, incoming);
-            Shield -= absorbed;
-            incoming -= absorbed;
-            if (incoming <= 0)
-            {
-                return absorbed;
-            }
-
-            var before = Health;
-            Health = Math.Max(0, Health - incoming);
-            if (Health == 0 && HealthBars > 1)
-            {
-                HealthBars--;
-                Health = MaxHealth;
-            }
-            return absorbed + before - Health;
+            int hp=Health,bars=HealthBars,shield=Shield;
+            int loss=SkillImpact.Hit(amount,pierce,DamageReduction,MaxHealth,ref hp,ref bars,ref shield);
+            int absorbed=Shield-shield;
+            Health=hp;
+            HealthBars=bars;
+            Shield=shield;
+            return absorbed+loss;
         }
 
         public void AddShield(int amount)
@@ -156,7 +157,7 @@ namespace HGW.Tactical
             }
         }
 
-        public bool TryMove(GridPosition target)
+        internal bool TryMove(GridPosition target)
         {
             if (!IsAlive || HasMoved || !ChessRules.Allows(Piece,Position,target,MoveDistance))
             {
@@ -167,7 +168,7 @@ namespace HGW.Tactical
             return true;
         }
 
-        public bool TryAttack(BattleUnitState target, int bonus = 0, int pierce = 0, int extraRange = 0)
+        internal bool TryAttack(BattleUnitState target, int bonus = 0, int pierce = 0, int extraRange = 0)
         {
             if (HasAttacked || target == null || !target.IsAlive ||
                 !IsAlive || target.Team==Team || !ChessRules.Allows(Piece,Position,target.Position,AttackRange+extraRange,true))
@@ -186,7 +187,7 @@ namespace HGW.Tactical
 
         internal void MarkMoved() => HasMoved=true;
 
-        public void ResetTurn()
+        internal void ResetTurn()
         {
             HasMoved = false;
             HasAttacked = false;
@@ -196,14 +197,14 @@ namespace HGW.Tactical
     public sealed partial class TacticalBattleState
     {
         // Emit immediately after each committed action, before any reaction changes the board.
-        public enum ActionKind { Move, Strike, Cast, ComboStart, ComboFinish, Beam, Burst, Heal, Ward }
+        public enum ActionKind { Move, Strike, Cast, ComboStart, ComboFinish, Beam, Burst, Heal, Ward, Counter }
         public event Action<ActionKind,BattleUnitState,GridPosition,BattleSkillDefinition> ActionResolved;
         void Report(ActionKind kind,BattleUnitState unit,GridPosition aim,BattleSkillDefinition card=null)
             => ActionResolved?.Invoke(kind,unit,aim,card);
 
         public const int BoardSize = 8;
         public const int BossChargeTurns = 3;
-        public const int MaxSkillCardsPerRound = 3;
+        public const int MaxSkillCardsPerTurn = 2;
         public const int MaxNoblePhantasmEnergy = 100;
 
         private readonly List<BattleUnitState> allies = new List<BattleUnitState>();
@@ -226,11 +227,11 @@ namespace HGW.Tactical
             EndReason == BattleEndReason.BossDefeated ||
             EndReason == BattleEndReason.MordredBarBroken ||
             EndReason == BattleEndReason.MordredSurvived;
-        public bool DeploymentComplete { get; private set; } = true;
+        public bool DeploymentComplete { get; private set; }
         public int BossCharge { get; private set; }
         public int MaxMana { get; private set; }
         public int Mana { get; private set; }
-        public int SkillCardsUsedThisRound { get; private set; }
+        public int SkillCardsUsedThisTurn { get; private set; }
         public int NoblePhantasmEnergy { get; private set; }
         public IReadOnlyList<BattleUnitState> Allies => allies;
         public IReadOnlyList<BattleUnitState> Enemies => enemies;
@@ -278,6 +279,8 @@ namespace HGW.Tactical
 
         public void AddUnit(BattleUnitState unit)
         {
+            if (DeploymentComplete) throw new InvalidOperationException("The battle roster is locked after deployment.");
+            roster.Add(unit);
             if (unit.Team == BattleTeam.Ally)
             {
                 allies.Add(unit);
@@ -288,11 +291,6 @@ namespace HGW.Tactical
             }
         }
 
-        public void BeginDeployment()
-        {
-            DeploymentComplete = false;
-        }
-
         public bool CompleteDeployment()
         {
             if (DeploymentComplete || IsFinished)
@@ -301,11 +299,8 @@ namespace HGW.Tactical
             }
 
             DeploymentComplete = true;
-            for (var index = 0; index < allies.Count; index++)
-            {
-                allies[index].ResetTurn();
-            }
             CheckPawnReactions();
+            StartNextAction();
             return true;
         }
 
@@ -338,6 +333,16 @@ namespace HGW.Tactical
             return covers.Contains(position);
         }
 
+        internal void ApplyHex(HGW.Challenge.HexProgression hex,int speed)
+        {
+            var queen=FindUnitById("servant");
+            if (queen==null || hex.Picks==0) return;
+            if (hex.Equipped.HasValue)
+                skills.Add(new BattleSkillStack(hex.Card(hex.Equipped.Value,speed,queen.Attack,queen.MaxHealth),2));
+            queen.Empower(hex.Health,hex.Attack,hex.Reduction,hex.Retaliation);
+            FindUnitById("master")?.Empower(hex.KingHealth);
+        }
+
         public void ConfigureSkillLoadout(SkillLoadoutState loadout)
         {
             skills.Clear();
@@ -351,7 +356,7 @@ namespace HGW.Tactical
                 MaxMana = 0;
             }
             Mana = MaxMana;
-            SkillCardsUsedThisRound = 0;
+            SkillCardsUsedThisTurn = 0;
             NoblePhantasmEnergy = 0;
         }
 
@@ -368,9 +373,14 @@ namespace HGW.Tactical
                 message = "技能卡不存在。";
                 return false;
             }
-            if (SkillCardsUsedThisRound >= MaxSkillCardsPerRound)
+            if (!PlayerActing || skills[skillIndex].Definition.OwnerId != ActiveUnit.Id)
             {
-                message = "本回合已经使用三张技能卡。";
+                message = "尚未轮到这枚棋子行动。";
+                return false;
+            }
+            if (SkillCardsUsedThisTurn >= MaxSkillCardsPerTurn)
+            {
+                message = $"本次行动已使用 {MaxSkillCardsPerTurn} 张技能卡。";
                 return false;
             }
 
@@ -478,20 +488,26 @@ namespace HGW.Tactical
             var actor=FindUnitById(definition.OwnerId);
             var target=FindUnit(targetPosition);
             Mana -= definition.ManaCost;
-            SkillCardsUsedThisRound++;
+            SkillCardsUsedThisTurn++;
             stack.Consume();
             if (definition.IsNoblePhantasm)
             {
                 NoblePhantasmEnergy = 0;
             }
+            else if (!Council && actor.Id=="servant") AddNoblePhantasmEnergy(15);
 
             if (FormationCards.Tile(definition)>=0)
                 message=CastFormation(definition,actor,targetPosition);
             else if (definition.Target == BattleSkillTarget.Enemy)
             {
                 RefreshBossLinks();
-                var damage = target.TakeDamage(definition.Damage);
+                var damage = target.TakeDamage(definition.Damage,SkillPierce(definition));
                 message = $"{definition.DisplayName}命中{target.DisplayName}，造成 {damage} 点伤害。";
+                if (definition.Id=="servant_burst")
+                {
+                    actor.AddShield(16);
+                    message+=" 剑士获得 16 点护盾。";
+                }
             }
             else if (definition.Target == BattleSkillTarget.Ally)
             {
@@ -539,7 +555,7 @@ namespace HGW.Tactical
 
         public bool TryMove(BattleUnitState unit, GridPosition target)
         {
-            if (IsFinished || !DeploymentComplete || unit == null || !unit.IsAlive ||
+            if (IsFinished || !DeploymentComplete || unit == null || unit != ActiveUnit || !unit.IsAlive ||
                 !IsInsideBoard(target) || IsOccupied(target, unit) || IsCover(target))
             {
                 return false;
@@ -554,9 +570,12 @@ namespace HGW.Tactical
             return moved;
         }
 
-        public bool TryAttack(BattleUnitState attacker, BattleUnitState target)
+        public bool TryAttack(BattleUnitState attacker, BattleUnitState target) =>
+            CanAttack(attacker, target) && Strike(attacker, target);
+
+        private bool Strike(BattleUnitState attacker, BattleUnitState target)
         {
-            if (!CanAttack(attacker, target))
+            if (!ValidStrike(attacker, target))
             {
                 return false;
             }
@@ -573,92 +592,15 @@ namespace HGW.Tactical
                 else if (target.Team == BattleTeam.Ally)
                 {
                     AddNoblePhantasmEnergy(8);
+                    if (target.IsAlive && target.Retaliation>0)
+                    {
+                        attacker.TakeDamage(target.Retaliation);
+                        Report(ActionKind.Counter,target,attacker.Position);
+                    }
                 }
             }
             EvaluateBattleEnd();
             return success;
-        }
-
-        public void EndPlayerTurn()
-        {
-            if (IsFinished || !DeploymentComplete)
-            {
-                return;
-            }
-
-            LastGuardTurn = null;
-            foreach (var ally in allies)
-            {
-                if (ally.IsAlive && ally.IsAutomatic) PerformAutomaticAllyTurn(ally);
-                EvaluateBattleEnd();
-                if (IsFinished) return;
-            }
-            RefreshBossLinks();
-            foreach (var enemy in enemies)
-            {
-                if (IsFinished) return;
-                if (!enemy.IsAlive)
-                {
-                    continue;
-                }
-
-                if (enemy.Id == GuardId)
-                {
-                    PerformGuardTurn(enemy);
-                    continue;
-                }
-
-                if (enemy.Id == "arthur")
-                {
-                    PerformArthurTurn(enemy);
-                    continue;
-                }
-
-                if (enemy.Ability == EnemyAbility.Heal && Round % 2 == 0)
-                {
-                    HealLivingEnemies(12);
-                    Report(ActionKind.Heal,enemy,enemy.Position);
-                }
-                if (enemy.Ability == EnemyAbility.Ward && Round % 2 == 1)
-                {
-                    ShieldLivingEnemies(10);
-                    Report(ActionKind.Ward,enemy,enemy.Position);
-                }
-                if (enemy.Ability == EnemyAbility.Burst)
-                {
-                    PerformBurst(enemy);
-                    Report(ActionKind.Burst,enemy,enemy.Position);
-                }
-
-                PerformStandardEnemyTurn(enemy);
-            }
-
-            EvaluateBattleEnd();
-            if (IsFinished)
-            {
-                return;
-            }
-
-            if (Round >= MaxRounds)
-            {
-                Finish(Scenario == BattleScenarioType.MordredTrial
-                    ? BattleEndReason.MordredSurvived
-                    : BattleEndReason.RoundLimit);
-                return;
-            }
-
-            Round++;
-            if (Council) ResetCouncilTurn();
-            SkillCardsUsedThisRound = 0;
-            var manaRestore = Mathf.CeilToInt(MaxMana * 0.1f);
-            Mana = Math.Min(MaxMana, Mana + manaRestore);
-            for (var index = 0; index < skills.Count; index++)
-            {
-                skills[index].TickCooldown();
-            }
-            BossCharge = Math.Min(BossCharge, BossChargeTurns);
-            for (var index = 0; index < allies.Count; index++) allies[index].ResetTurn();
-            for (var index = 0; index < enemies.Count; index++) enemies[index].ResetTurn();
         }
 
         private void AddNoblePhantasmEnergy(int amount)
@@ -685,7 +627,7 @@ namespace HGW.Tactical
                     if (!enemy.IsAlive || position.ManhattanDistance(enemy.Position) > ally.AttackRange) continue;
                     if (position.ManhattanDistance(start) > 0 && ally.TryMove(firstStep[position.X, position.Y]))
                         Report(ActionKind.Move,ally,ally.Position);
-                    if (ally.Position.ManhattanDistance(enemy.Position) <= ally.AttackRange) TryAttack(ally, enemy);
+                    CheckPawnReactions();
                     return;
                 }
                 foreach (var direction in AutoDirections)
@@ -802,18 +744,17 @@ namespace HGW.Tactical
                     continue;
                 }
 
-                var linkedKnights = 0;
-                foreach (var knight in enemies)
-                {
-                    if (knight.IsAlive && knight.IsKnight &&
-                        enemy.Position.ManhattanDistance(knight.Position) <= 2)
-                    {
-                        linkedKnights++;
-                    }
-                }
-
-                enemy.DamageReduction = Math.Min(60, linkedKnights * 20);
+                enemy.DamageReduction=LinkedReduction(enemy);
             }
+        }
+
+        int LinkedReduction(BattleUnitState boss)
+        {
+            int linked=0;
+            foreach(var knight in enemies)
+                if(knight.IsAlive && knight.IsKnight && boss.Position.ManhattanDistance(knight.Position)<=2)
+                    linked++;
+            return Math.Min(60,linked*20);
         }
 
         private bool ConsumeCoverBetween(GridPosition from, GridPosition to)
@@ -885,7 +826,7 @@ namespace HGW.Tactical
             return false;
         }
 
-        private BattleUnitState FindUnit(GridPosition position)
+        internal BattleUnitState FindUnit(GridPosition position)
         {
             foreach (var ally in allies)
             {
@@ -904,7 +845,7 @@ namespace HGW.Tactical
             return null;
         }
 
-        private BattleUnitState FindUnitById(string unitId)
+        internal BattleUnitState FindUnitById(string unitId)
         {
             foreach (var ally in allies)
             {

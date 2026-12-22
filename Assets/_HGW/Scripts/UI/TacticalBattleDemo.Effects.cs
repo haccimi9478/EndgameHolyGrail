@@ -22,6 +22,7 @@ namespace HGW.ChallengeUI
             if(beat.kind==Kind.Burst) return Effect.Storm;
             if(beat.kind==Kind.Heal) return Effect.Heal;
             if(beat.kind==Kind.Ward) return Effect.Ward;
+            if(beat.kind==Kind.Counter) return Effect.Cross;
             if(beat.kind==Kind.Strike)
             {
                 if(beat.Pawn) return Effect.Pawn;
@@ -32,6 +33,8 @@ namespace HGW.ChallengeUI
                 return Effect.Slice;
             }
             return beat.card.Id switch {
+                "hex_gale"=>Effect.Arrow, "hex_edge"=>Effect.Thunder,
+                "hex_heart"=>Effect.Shield, "hex_thorn"=>Effect.Shot,
                 "master_missile"=>Effect.Missile, "master_field"=>Effect.Field,
                 "rook_arrow"=>Effect.Arrow, "rook_rain"=>Effect.Rain,
                 "bishop_guard"=>Effect.Shield, "bishop_bash"=>Effect.Bash,
@@ -372,7 +375,8 @@ namespace HGW.ChallengeUI
                     Ray(center,center+v*(.53f+.17f*(i%3)),c,.17f,.24f);
                 }
             }
-            if(beat.cannon && battle.Overload && beat.actor.Id=="servant" && beat.changes.Count>0)
+            if(beat.cannon && battle.Overload && beat.actor.Id=="servant" && beat.changes.Count>0 &&
+                (beat.kind==Kind.Strike || beat.card!=null && CouncilCards.Print(beat.card)>0))
                 Emblem(Glyph.Gather,Chest(beat.to),Facing(),Ice,1.66f,.4f);
         }
     }

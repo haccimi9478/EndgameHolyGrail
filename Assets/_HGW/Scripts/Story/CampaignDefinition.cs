@@ -9,7 +9,7 @@ namespace HGW.Story
     [CreateAssetMenu(menuName = "HGW/Campaign Definition", fileName = "Campaign_")]
     public sealed class CampaignDefinition : ScriptableObject
     {
-        [SerializeField] private string title = "终焉圣杯战争";
+        [SerializeField] private string title = "棋灵决";
         [SerializeField] private int closingDay = 3;
         [SerializeField] private CardDefinition[] startingCards = Array.Empty<CardDefinition>();
         [SerializeField] private EventDefinition[] eventSequence = Array.Empty<EventDefinition>();

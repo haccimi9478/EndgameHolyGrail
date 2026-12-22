@@ -1,4 +1,8 @@
-# 终焉圣杯战争：工程代码阅读清单
+# 终焉圣杯战争 · 旧版原型阅读清单
+
+当前版本请先读[群岛版读码指南](CODE_READING_GUIDE.md)。
+
+> 本文保留三日剧情和六日挑战的历史实现。当前群岛地图、棋盘战斗和测试入口见 [README](README.md)。下文的启动步骤与测试计数仅适用于旧版本。
 
 > 工程：`D:\Unity Projects\EndgameHolyGrail`  
 > Unity：`6000.4.6f1`  

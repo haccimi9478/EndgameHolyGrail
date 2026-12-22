@@ -1,21 +1,76 @@
-# 终焉圣杯战争 Unity 初期工程
+# 棋灵决
 
-本工程锁定 Unity `6000.4.6f1`，对应本机已安装版本。当前版本正在按已确认的 Saber 关底设计重构为六日挑战：开局选择圣遗物和召唤地点，五天开发，第六天挑战亚瑟王与圆桌骑士。地图使用 2.5D 正交相机和可点击的事件地标。
+第一次读项目代码，建议跟着[群岛版读码指南](CODE_READING_GUIDE.md)走一遍从教堂召唤到西岸首战结算的流程。
 
-当前 Unity 入口为 `SaberChallengeDemo`。旧版三日剧情演示 `GameBoardDemo` 保留在工程中但已禁用。
+使用 Unity `6000.4.6f1` 打开仓库根目录。直接运行 [GameBoard](Assets/_HGW/Scenes/GameBoard.unity) 即可探索群岛。要验证完整启动流程，运行 [Bootstrap](Assets/_HGW/Scenes/Bootstrap.unity)，它会先载入 [MainMenu](Assets/_HGW/Scenes/MainMenu.unity)，点「开始远征」进入 GameBoard。已有场景不需要再运行旧版内容生成器，该工具会重写构建场景列表。
 
-代码结构与推荐阅读顺序见 [CODE_READING_CHECKLIST.md](CODE_READING_CHECKLIST.md)。
+## Windows 试玩版 0.2.0
 
-## 首次打开
+完整解压试玩包后，运行 `棋灵决.exe`。按 `P` 暂停，或用 `Esc` 逐层退出选牌和面板。标题与暂停菜单都能打开操作指南和设置。点击「应用设置」保存画面、声音、镜头灵敏度与战斗动画速度。`1.5×` 和 `2×` 只加速演出，行动顺序保持不变。
 
-1. 在 Unity Hub 中激活 Unity Personal License。
-2. 添加并打开 `D:\Unity Projects\EndgameHolyGrail`。
-3. 等待包解析和脚本编译完成。
-4. 运行菜单 `HGW > Generate Initial Project Content`。菜单会更新内容资产、保留已有场景，并重新写入 Build Settings。
-5. 打开 `Assets/_HGW/Scenes/GameBoard.unity` 并进入 Play Mode。
-6. 在 Test Runner 中运行 EditMode 测试。
+在 Unity 中选择 **HGW → 构建 Windows 试玩版**，由 [DemoBuild.Windows](Assets/_HGW/Scripts/Editor/DemoBuild.cs) 输出到 `Builds/棋灵决-Demo-0.2.0/`。分发时需保留整个目录结构。
 
-## 已完成
+## 远征自动存档
+
+从标题选择「开始远征」或「继续游戏」。每走完一格、召唤英灵、更换装备与卡牌、收集密卷、结算战斗和选择强化时都会自动保存。已有记录时，开始新远征需要确认覆盖。战斗未结束时退出会回到开战前，首战显示胜利弹窗时奖励已写入。待选的海克斯会随读档重新出现。
+
+Windows 独立版使用 `%USERPROFILE%\AppData\LocalLow\DefaultCompany\棋灵决\expedition.json`。主文件无法读取时尝试 `expedition.json.bak`。编辑器从 Bootstrap 或 MainMenu 启动时在 Editor 子目录分开保存。单独运行 GameBoard 和关卡试战不读写存档。旧版 0.1.0 没有远征记录可导入。
+
+## 从教堂到中心塔
+
+1. 在教堂按 `G` 走向祭坛，靠近后按 `E` 召唤初始英灵。按 `B` 查看背包，按 `C` 查看英灵、装备与卡组。
+2. 左键选择六角格移动，靠近交叉双剑后按 `E` 开战。九座外围岛屿共 16 组普通遭遇，清空当岛敌群后开放下一座桥，终点为中心塔。
+3. 在 8×8 棋盘上点击棋子查看技能，点击卡牌或按数字键选牌，按 `Esc` 取消选择。按住 `Alt` 重看提示。基础速度从高到低为马 130、车 120、王后 110、兵 100、象 90、王 80。
+
+地图和战斗均可右键拖动调整视角，按 `R` 复位。地图支持滚轮缩放、中键拖动平移和空格跟随。战斗中滚轮调俯角，`Q` / `E` 旋转，按住左 `Shift` 俯视。
+
+## 海克斯与英灵整备
+
+清空西岸、码头、海湾、东岸、北部群岛的敌人后，各获得一次四选一。每条路线最多 3 层，可以混搭。加成持续到本次探索结束。首次获得某流派时解锁对应专属牌，首张自动装备。地图按 `H` 换牌，只能携带一张，每战两次，冷却按英灵自己的行动计算。
+
+| 流派 | 每层收益 | 专属牌 |
+| --- | --- | --- |
+| 疾风 | 英灵速度 +10 | 逐风箭，五格内单体，速度越快伤害越高 |
+| 锋刃 | 英灵普攻 +10 | 断锋，十字相邻单体，伤害为英灵普攻加 24 |
+| 生机 | 英灵生命 +36，主角生命 +16 | 命脉共鸣，为三格内友军提供英灵生命上限 25% 的护盾 |
+| 荆棘 | 英灵减伤 +3，受到敌方普攻并存活时反击 +10 | 荆刺穿甲，三格内单体，无视减伤，护盾仍生效 |
+
+地图按 `C` 整备。获得第 1、2、3 次强化时，剑士依次解锁灵子步、守护壁垒、誓约胜利之剑。魔法飞弹由主角使用，魔力放出由剑士使用，两张核心牌各保留至少一张。剑士施放非宝具战技额外积蓄 15 点能量。
+
+议员初始携带两组双形态战技，依次解锁雷霆一击、墨丘利之锤和未来守护者及其炮形态。卡槽从两个扩到四个，换牌时先卸下一个非核心战技。过载需要装备攻击 8 和一次强化，连携需要装备攻击 12 和三次强化。锋刃不改变装备门槛。
+
+每枚棋子每次行动最多出两张牌，普攻单独计算。剑士的魔力放出命中后为自身提供 16 点护盾。议员的过载增伤只作用于炮形态专属技能，炮形态普攻仍能触发移动奖励。
+
+首战保留教学数值。从第二岛起，普通敌人的额外生命为岛屿编号 × 10，额外攻击为岛屿编号 × 2。单敌额外增加 64 生命和 5 攻击，第七岛起主敌再加 28 生命。撤退或失败返还本场使用的龙牙。
+
+## 群岛关卡编辑器
+
+打开 `GameBoard`，在 Unity 菜单选择 **HGW → 群岛关卡编辑器**。首次打开会读取九座外围岛屿的 16 场默认遭遇。教堂召唤、中心塔首领、地图地形和桥梁保持独立。
+
+1. 左侧选择遭遇，点 **复制为新关** 可在同岛最近的空格增加一组双剑。右侧六角图点击空闲格更换落点。每座岛至少保留一组敌人，全部击败才开放下一座桥。
+2. 选择 **移动**，先点敌棋，再点空格。选择兵种或掩体后点击格子放置，右键擦除，`Ctrl+Z` 撤销。A、B 列留给玩家。标有“主”的棋子承担本岛教学机制，可以移动，西岸保留单车教学。
+3. 修改名称、轮次和提示。底部显示当前敌棋从默认站位出发的行动意图，右侧显示前六次行动。实际结果会随部署、装备、阻挡和阵亡改变。开局无法接近目标会显示提醒，仍可试战。
+4. 在顶部选择英灵，点 **试战** 直接使用草稿进入部署，附带两枚龙牙。第二岛起，预览和试战默认装备龙鳞护符，并按疾风、锋刃、生机、荆棘的顺序补齐前面岛屿的强化。结束或停止运行即可返回，无需改动正式配置。
+5. 点 **保存关卡** 将整套配置写入 `Assets/_HGW/Resources/IslandLevels.json`，下次进入地图生效。**重新载入** 放弃未保存改动，**恢复内置** 只重置草稿。配置缺失或无效时游戏回退到内置方案。
+
+## 开发与验证
+
+| 修改目标 | 从这里开始 |
+| --- | --- |
+| 移动、交互与任务引导 | [IslandExploration](Assets/_HGW/Scripts/UI/IslandExploration.cs)、[ExplorationGrid](Assets/_HGW/Scripts/UI/ExplorationGrid.cs)、[关卡目标](Assets/_HGW/Scripts/UI/IslandExploration.Objective.cs) |
+| 敌群、战斗规则与速度 | [IslandCampaign](Assets/_HGW/Scripts/Tactical/IslandCampaign.cs)、[TacticalBattleState](Assets/_HGW/Scripts/Tactical/TacticalBattleState.cs)、[Initiative](Assets/_HGW/Scripts/Tactical/Initiative.cs) |
+| 战斗画面、手牌与行动条 | [TacticalBattleDemo](Assets/_HGW/Scripts/UI/TacticalBattleDemo.cs)、[Hand](Assets/_HGW/Scripts/UI/TacticalBattleDemo.Hand.cs)、[Initiative UI](Assets/_HGW/Scripts/UI/TacticalBattleDemo.Initiative.cs) |
+| 棋盘、棋子与模型源文件 | [ArtSource](ArtSource) 存放制作源文件，[Resources](Assets/_HGW/Resources) 存放运行时资源 |
+
+在 Unity Test Runner 中运行 [EditMode 测试](Assets/_HGW/Scripts/Tests/EditMode)。调整地图或资源路径后，再用 Play Mode 从教堂召唤、跨桥进入首战，检查镜头、手牌和行动顺序。
+
+## 历史原型与归档
+
+[归档目录](Archive/PreIslands) 存放旧版界面截图、未使用的贴图、人物模型、着色器和早期棋盘，保留相对路径与 Unity 元数据。恢复时先关闭 Unity，确认目标路径没有同名文件，再将对应资源和同名 `.meta` 一起放回原路径。整目录恢复时还需还原目录的 `.meta`。
+
+以下内容和[旧版阅读清单](CODE_READING_CHECKLIST.md)记录三日剧情与六日挑战原型。当前群岛模式仍复用部分挑战状态和战斗规则。
+
+### 原型功能记录
 
 - 按需求建立 `_HGW` 目录骨架。
 - 纯 C# `GameState`、命令、领域事件、Reducer、规则结果与确定性随机源。
@@ -37,7 +92,7 @@
 - 编辑器初始化工具：更新内容资产、保留已有场景并写入 Build Settings。
 - EditMode 测试：`17/17`，覆盖挑战行动、魔力、重伤、莫德雷德线索和战棋基础。
 
-## 架构边界
+### 原型架构
 
 - `Core`：不依赖场景对象的状态、命令、领域事件与 Reducer。
 - `Cards` / `Events`：静态定义与纯规则。
@@ -47,5 +102,3 @@
 - `Tactical`：8×8 战术战棋状态。
 - `UI`：只提交命令并展示结果，不直接改写真值。
 - `Editor`：生成首批资产与场景，不进入运行时构建。
-
-当前仍是内容和技术验证版，不是完整 MVP。下一步应优先扩展七日事件链、试炼期限和存档，再接入圣遗物三选一、英灵召唤与多周目继承。

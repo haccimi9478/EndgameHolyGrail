@@ -58,56 +58,37 @@ namespace HGW.ChallengeUI
         void BridgeHud(Transform root)
         {
             borders.Clear();
-            var hud=Panel(root,"GuardIntent",Vector2.up,462,-16,710,62,Navy);
-            CardSurface.Depth(hud,CardSurface.Rose);
-            phaseText=Caption(hud,"",19,17,3,115,53,CardSurface.Mint);
+            var hud=GuideGraphic.Group(root,"GuardIntent",0,0,810,66);
+            Anchor(hud,new Vector2(.5f,1),new Vector2(.5f,1),new Vector2(0,-9));
+            GuideGraphic.Strip(hud);
+            phaseText=GuideGraphic.Print(hud,uiFont,"",66,5,98,54,18);
             phaseText.fontStyle=FontStyle.Bold;
-            Panel(hud,"Rule",Vector2.up,126,-13,2,36,Blue);
-            planText=Caption(hud,"",18,144,3,415,52,TextColor);
-            guardLife=Caption(hud,"",17,560,0,138,49,CardSurface.Rose);
+            GuideGraphic.Step(hud,170,33);
+            planText=GuideGraphic.Print(hud,uiFont,"",185,4,426,56);
+            guardLife=GuideGraphic.Print(hud,uiFont,"",610,0,138,49,17);
             guardLife.alignment=TextAnchor.MiddleCenter;
-            Panel(hud,"Track",Vector2.up,571,-45,115,5,Blue);
-            guardMeter=Panel(hud,"GuardHP",Vector2.up,571,-45,115,5,Coral);
+            Panel(hud,"Track",Vector2.up,621,-45,115,3,Blue);
+            guardMeter=Panel(hud,"GuardHP",Vector2.up,621,-45,115,3,FoeRing);
         }
 
         void BridgeInfo()
         {
             var guard=battle.Enemies[0];
-            var unit=selectedUnit;
-            phaseText.text=battle.DeploymentComplete?"我方行动":"部署阶段";
+            phaseText.text=battle.PlayerActing?RoleName(battle.ActiveUnit)+"行动":"敌方意图";
             guardLife.text=$"{guard.Health} / {guard.MaxHealth}";
-            guardMeter.sizeDelta=new Vector2(115f*guard.Health/guard.MaxHealth,5);
-            titleText.text=$"赤甲守卫   /   {battle.MaxRounds} 回合内击败守卫";
+            guardMeter.sizeDelta=new Vector2(115f*guard.Health/guard.MaxHealth,3);
+            battleGoal.text=$"{battle.MaxRounds} 轮内击败守卫，保护白王";
             if(battle.IsFinished)
             {
                 phaseText.text="战斗结束";
                 planText.text=EndMessage(battle.EndReason);
                 return;
             }
-            if(!battle.DeploymentComplete)
-            {
-                planText.text="金框为黑车，红框为预计落点   ·   保护白王";
-                selectedText.text="部署区    /    A、B 列\n\n"+(unit==null?"点击友军，再点击青点调整站位。":"已选 "+Who(unit)+"    /    点击青点部署。")+"\n也可以直接开始战斗。";
-            }
-            else
-            {
-                string to=plan?.Target==null?"":Who(plan.Target);
-                int loss=plan?.Target==null?0:Mathf.Clamp(guard.Attack-plan.Target.DamageReduction-plan.Target.Shield,0,plan.Target.Health);
-                string march=plan==null || plan.Steps.Length==0?"":"移动至 "+Cell(plan.Destination)+"，";
-                planText.text=plan?.Target==null?"守卫本回合无法接近":
-                    "黑车   /   "+march+(plan.Strikes?$"攻击{to}  生命 −{loss}":"追击"+to);
-                if(unit==null)
-                    selectedText.text="选择主角或英灵\n\n每人可以移动一次、普攻一次。\n技能牌独立结算，每回合最多三张。";
-                else if(unit.IsAutomatic)
-                    selectedText.text=PawnInfo(unit);
-                else
-                {
-                    var bonus=battle.BonusMove(unit);
-                    var move=unit.HasMoved && bonus==0?"已移动":$"可走 {Mathf.Min(unit.MoveDistance,(unit.HasMoved?0:unit.MoveDistance)+bonus)} 格";
-                    var attack=unit.HasAttacked?"已攻击":battle.CanAttack(unit,guard)?"点击守卫普攻":"普攻距离不足";
-                    selectedText.text=$"{RoleName(unit)}   {Cell(unit.Position)}   /   {Rule(unit)}\n生命 {unit.Health}/{unit.MaxHealth}    护盾 {unit.Shield}\n攻击 {unit.Attack}    射程 {unit.AttackRange}\n\n{move}    ·    {attack}";
-                }
-            }
+            string to=plan?.Target==null?"":Who(plan.Target);
+            int loss=plan?.Target==null?0:Mathf.Clamp(guard.Attack-plan.Target.DamageReduction-plan.Target.Shield,0,plan.Target.Health);
+            string march=plan==null || plan.Steps.Length==0?"":"移动至 "+Cell(plan.Destination)+"，";
+            planText.text=plan?.Target==null?"守卫本回合无法接近":
+                "黑车   /   "+march+(plan.Strikes?$"攻击{to}  生命 −{loss}":"追击"+to);
         }
 
         static IEnumerator Pause(float seconds)
@@ -139,18 +120,21 @@ namespace HGW.ChallengeUI
             if(modal) return;
             Reveal(null);
             bool won=battle.PlayerWon;
-            var color=won?CardSurface.Mint:CardSurface.Rose;
-            modal=Panel(battleRoot.transform,"BattleResult",Vector2.one*.5f,0,0,1,1,new Color(.02f,.04f,.08f,.72f));
+            var color=won?IvoryRelief.Blue:IvoryRelief.Wine;
+            modal=Panel(battleRoot.transform,"BattleResult",Vector2.one*.5f,0,0,1,1,new Color(.19f,.25f,.34f,.5f));
             modal.anchorMin=Vector2.zero;modal.anchorMax=Vector2.one;
             modal.offsetMin=modal.offsetMax=Vector2.zero;
             var panel=Panel(modal,"ResultPanel",Vector2.one*.5f,0,0,584,320,Navy);
             CardSurface.Depth(panel,color,9);
-            Caption(panel,$"赤甲守卫    /    第 {battle.Round} 回合",18,34,20,510,38,color);
-            string heading=retreat?"确认撤退？":won?"战斗胜利":battle.EndReason==BattleEndReason.RoundLimit?"回合耗尽":"主角倒下";
-            Caption(panel,heading,35,33,66,510,62,TextColor).fontStyle=FontStyle.Bold;
+            IvoryRelief.Piece(panel,won?0:5,515,72,89);
+            IvoryRelief.Rule(panel,31,130,522);
+            Caption(panel,$"{mapEvent.Title}    /    第 {battle.Round} 轮",18,34,20,510,38,color);
+            string heading=retreat?"确认撤退？":won?"战斗胜利":battle.EndReason==BattleEndReason.RoundLimit?"轮次耗尽":"主角倒下";
+            Caption(panel,heading,35,33,66,422,62,IvoryRelief.Letter).fontStyle=FontStyle.Bold;
             string description=won?(run.Kit.HasScale?"龙牙 × 1":"龙牙 × 1      龙鳞护符 × 1"):
                 "本场没有奖励，守卫会留在桥头，可再次挑战。";
-            Caption(panel,description,20,34,132,520,68,TextColor);
+            Caption(panel,description,20,34,132,520,68,IvoryRelief.Letter);
+            if(won && !retreat) bridgeVictory?.Invoke();
             var back=CreateButton(panel,retreat?"确认撤退":"返回地图",()=>{
                 if(active && modal) Finish(won,retreat?BattleEndReason.ProtagonistRetreated:battle.EndReason);
             },new Vector2(retreat?240:510,60),retreat?Blue:Gilt);

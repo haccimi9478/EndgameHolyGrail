@@ -12,6 +12,7 @@ namespace HGW.ChallengeUI
         Camera cam;
         Light fill;
         bool highlighted;
+        float turn;
 
         public void Setup(RawImage image)
         {
@@ -22,7 +23,7 @@ namespace HGW.ChallengeUI
                 { antiAliasing = 4, name = "Backpack Portrait" };
             image.texture = texture;
             BuildStudio(prefab);
-            Draw(false);
+            Draw();
         }
 
         void BuildStudio(GameObject prefab)
@@ -54,11 +55,10 @@ namespace HGW.ChallengeUI
         }
 
         // Render only when the pose changes, or after a lost GPU surface.
-        void Draw(bool hover)
+        void Draw()
         {
             if (!model) return;
-            highlighted = hover;
-            model.transform.localRotation = Quaternion.Euler(0,hover ? 176 : 158,0);
+            model.transform.localRotation = Quaternion.Euler(0,Mathf.SmoothStep(158,176,turn),0);
             model.SetActive(true);
             fill.enabled = true;
             cam.Render();
@@ -68,16 +68,23 @@ namespace HGW.ChallengeUI
 
         void Update()
         {
-            if (texture && !texture.IsCreated()) Draw(highlighted);
+            if (!texture) return;
+            float next=Mathf.MoveTowards(turn,highlighted ? 1 : 0,Time.unscaledDeltaTime*5);
+            if (next==turn && texture.IsCreated()) return;
+            turn=next;
+            Draw();
         }
 
         void OnEnable()
         {
-            if (highlighted) Draw(false);
+            highlighted=false;
+            if (turn==0) return;
+            turn=0;
+            Draw();
         }
 
-        public void OnPointerEnter(PointerEventData data) => Draw(true);
-        public void OnPointerExit(PointerEventData data) => Draw(false);
+        public void OnPointerEnter(PointerEventData data) => highlighted=true;
+        public void OnPointerExit(PointerEventData data) => highlighted=false;
 
         void OnDestroy()
         {

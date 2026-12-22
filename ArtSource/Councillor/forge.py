@@ -316,7 +316,8 @@ def join():
     pieces.clear()
     return result
 base=join()
-dest=out.parents[1]/'Assets/_HGW/Resources/IslandPieces'
+dest=out/'ModelExports'
+dest.mkdir(exist_ok=True)
 allsets=[]
 for cannon in (False,True):
     name='CouncilCannon' if cannon else 'CouncilHammer'

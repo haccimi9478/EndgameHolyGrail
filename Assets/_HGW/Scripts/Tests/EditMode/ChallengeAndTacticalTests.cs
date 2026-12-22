@@ -17,10 +17,13 @@ namespace HGW.Tests
             battle.AddUnit(soldier);
             battle.AddUnit(enemy);
             battle.AddCover(new GridPosition(1, 0));
+            battle.CompleteDeployment();
             battle.EndPlayerTurn();
             Assert.That(soldier.Position.Y, Is.EqualTo(1));
             Assert.That(soldier.Position.X, Is.EqualTo(0));
+            battle.ResolveEnemyTurn();
             battle.EndPlayerTurn();
+            battle.ResolveEnemyTurn();
             battle.EndPlayerTurn();
             Assert.That(enemy.Health, Is.EqualTo(80));
         }
@@ -33,6 +36,7 @@ namespace HGW.Tests
             var enemy = new BattleUnitState("enemy", "敌人", BattleTeam.Enemy, new GridPosition(1, 0), 10, 99, 1, 0);
             battle.AddUnit(soldier);
             battle.AddUnit(enemy);
+            battle.CompleteDeployment();
             battle.EndPlayerTurn();
             Assert.That(battle.PlayerWon, Is.True);
             Assert.That(soldier.Health, Is.EqualTo(100));
@@ -45,11 +49,11 @@ namespace HGW.Tests
             var battle = new TacticalBattleState();
             var enemy = new BattleUnitState("enemy", "敌人", BattleTeam.Enemy, new GridPosition(2, 0), 100, 0, 1, 0);
             battle.AddUnit(enemy);
-            battle.BeginDeployment();
             Assert.That(battle.TrySummonDragonSoldier(run, out _), Is.True);
             Assert.That(run.DragonTeeth, Is.EqualTo(0));
             Assert.That(battle.TrySummonDragonSoldier(run, out _), Is.False);
             battle.CompleteDeployment();
+            InitiativeTests.AdvanceTo(battle,battle.Allies[0]);
             battle.EndPlayerTurn();
             Assert.That(battle.Allies[0].Position.X, Is.EqualTo(1));
             Assert.That(enemy.Health, Is.EqualTo(82));
@@ -61,7 +65,6 @@ namespace HGW.Tests
         {
             var run = new ChallengeRunState { DragonTeeth = 1 };
             var battle = new TacticalBattleState(5, BattleScenarioType.MordredTrial);
-            battle.BeginDeployment();
             Assert.That(battle.TrySummonDragonSoldier(run, out _), Is.False);
             Assert.That(run.DragonTeeth, Is.EqualTo(1));
         }
@@ -209,10 +212,11 @@ namespace HGW.Tests
             var protagonist = new BattleUnitState(
                 "master", "主角", BattleTeam.Ally, new GridPosition(1, 1), 100, 20, 2, 2, true);
             var enemy = new BattleUnitState(
-                "enemy", "敌人", BattleTeam.Enemy, new GridPosition(3, 1), 50, 15, 1, 1);
+                "enemy", "敌人", BattleTeam.Enemy, new GridPosition(3, 1), 50, 15, 1, 1, piece:ChessPiece.King);
             battle.AddUnit(protagonist);
             battle.AddUnit(enemy);
 
+            battle.CompleteDeployment();
             Assert.That(battle.TryMove(protagonist, new GridPosition(2, 1)), Is.True);
             Assert.That(battle.TryAttack(protagonist, enemy), Is.True);
             Assert.That(enemy.Health, Is.EqualTo(30));
@@ -256,7 +260,6 @@ namespace HGW.Tests
         {
             var run = ChallengeContentFactory.CreateSaberRun();
             var battle = SaberBattleFactory.Create(run, ChallengeContentFactory.CreateMordredChallenge());
-            battle.CompleteDeployment();
             BattleUnitState mordred = null;
             foreach (var enemy in battle.Enemies)
             {
@@ -274,8 +277,10 @@ namespace HGW.Tests
                 100,
                 1000,
                 2,
-                1);
+                1, piece:ChessPiece.Queen);
             battle.AddUnit(attacker);
+            battle.CompleteDeployment();
+            InitiativeTests.AdvanceTo(battle,attacker);
 
             Assert.That(battle.TryAttack(attacker, mordred), Is.True);
             Assert.That(battle.IsFinished, Is.True);
@@ -288,7 +293,6 @@ namespace HGW.Tests
         {
             var run = ChallengeContentFactory.CreateSaberRun();
             var battle = SaberBattleFactory.Create(run, ChallengeContentFactory.CreateBossEvent());
-            battle.CompleteDeployment();
             BattleUnitState arthur = null;
             foreach (var enemy in battle.Enemies)
             {
@@ -306,8 +310,10 @@ namespace HGW.Tests
                 100,
                 100,
                 2,
-                1);
+                1, piece:ChessPiece.Queen);
             battle.AddUnit(attacker);
+            battle.CompleteDeployment();
+            InitiativeTests.AdvanceTo(battle,attacker);
 
             Assert.That(battle.TryAttack(attacker, arthur), Is.True);
             Assert.That(arthur.DamageReduction, Is.EqualTo(60));
@@ -362,19 +368,22 @@ namespace HGW.Tests
             battle.ConfigureSkillLoadout(loadout);
             battle.CompleteDeployment();
 
+            InitiativeTests.AdvanceTo(battle,battle.Allies[0]);
             var enemy = battle.Enemies[0];
             enemy.Position = new GridPosition(3, 3);
             var success = battle.TryUseSkill(0, enemy.Position, out var message);
 
             Assert.That(success, Is.True, message);
             Assert.That(battle.Mana, Is.EqualTo(88));
-            Assert.That(battle.SkillCardsUsedThisRound, Is.EqualTo(1));
+            Assert.That(battle.SkillCardsUsedThisTurn, Is.EqualTo(1));
             Assert.That(battle.Skills[0].UsesRemaining, Is.EqualTo(0));
             Assert.That(battle.Skills[0].CooldownRemaining, Is.EqualTo(2));
             Assert.That(enemy.Health, Is.EqualTo(74));
 
             battle.EndPlayerTurn();
-            Assert.That(battle.SkillCardsUsedThisRound, Is.EqualTo(0));
+            Assert.AreEqual(2,battle.Skills[0].CooldownRemaining);
+            InitiativeTests.AdvanceTo(battle,battle.Allies[0]);
+            Assert.That(battle.SkillCardsUsedThisTurn, Is.EqualTo(0));
             Assert.That(battle.Skills[0].CooldownRemaining, Is.EqualTo(1));
             Assert.That(battle.Mana, Is.GreaterThan(88));
             Assert.That(battle.Mana, Is.LessThanOrEqualTo(battle.MaxMana));

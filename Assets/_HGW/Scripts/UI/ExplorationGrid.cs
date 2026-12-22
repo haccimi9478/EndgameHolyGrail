@@ -19,6 +19,9 @@ namespace HGW.ChallengeUI
 
         public Cell[] cells;
         public int spawn;
+        // Search buffers belong to this map. Each returned path remains independent.
+        [NonSerialized] int[] previous;
+        [NonSerialized] Queue<int> pending;
         public int Nearest(Vector3 point)
         {
             var best = -1;
@@ -39,14 +42,18 @@ namespace HGW.ChallengeUI
             if (ray.direction.y >= 0) return -1;
             int best = -1;
             float nearest = float.PositiveInfinity;
+            // Reject misses along X before projecting the second axis.
+            var origin = ray.origin;
+            var direction = ray.direction;
             for (int i = 0; i < cells.Length; i++)
             {
                 var cell = cells[i];
-                var distance = (cell.y - ray.origin.y) / ray.direction.y;
+                var distance = (cell.y - origin.y) / direction.y;
                 if (distance < 0 || distance >= nearest) continue;
-                var p = ray.GetPoint(distance);
-                float dx = Mathf.Abs(p.x - cell.x), dz = Mathf.Abs(p.z - cell.z);
-                if (dx > .491f || dx * .5f + dz * .8660254f > .491f) continue;
+                float dx = Mathf.Abs(origin.x + direction.x * distance - cell.x);
+                if (dx > .491f) continue;
+                float dz = Mathf.Abs(origin.z + direction.z * distance - cell.z);
+                if (dx * .5f + dz * .8660254f > .491f) continue;
                 nearest = distance;
                 best = i;
             }
@@ -58,28 +65,36 @@ namespace HGW.ChallengeUI
         public List<int> Route(int start, int goal, Predicate<int> avoid = null, int maxStage = int.MaxValue)
         {
             var result = new List<int>();
-            if (cells[start].stage > maxStage || cells[goal].stage > maxStage) return result;
-            var prev = new int[cells.Length];
-            Array.Fill(prev, -1);
-            var open = new Queue<int>();
-            prev[start] = start;
-            open.Enqueue(start);
-            while (open.Count > 0 && prev[goal] < 0)
-            {
-                var index = open.Dequeue();
-                foreach (int next in cells[index].links)
-                {
-                    if (prev[next] >= 0 || cells[next].stage > maxStage) continue;
-                    if (avoid != null && next != goal && (cells[next].occupied || avoid(next))) continue;
-                    prev[next] = index;
-                    open.Enqueue(next);
-                }
-            }
+            if (start == goal || cells[start].stage > maxStage || cells[goal].stage > maxStage) return result;
+            if (previous == null || previous.Length != cells.Length) previous = new int[cells.Length];
+            pending ??= new Queue<int>();
             // Scenery can be crossed as a last resort. A sealed bridge cannot.
-            if (prev[goal] < 0) return avoid == null ? result : Route(start, goal, null, maxStage);
-            for (int i = goal; i != start; i = prev[i]) result.Add(i);
+            if (!Search(start, goal, avoid, maxStage) &&
+                (avoid == null || !Search(start, goal, null, maxStage))) return result;
+            for (int i = goal; i != start; i = previous[i]) result.Add(i);
             result.Reverse();
             return result;
+        }
+
+        bool Search(int start, int goal, Predicate<int> avoid, int maxStage)
+        {
+            Array.Fill(previous, -1);
+            pending.Clear();
+            previous[start] = start;
+            pending.Enqueue(start);
+            while (pending.Count > 0)
+            {
+                var index = pending.Dequeue();
+                foreach (int next in cells[index].links)
+                {
+                    if (previous[next] >= 0 || cells[next].stage > maxStage) continue;
+                    if (avoid != null && next != goal && (cells[next].occupied || avoid(next))) continue;
+                    previous[next] = index;
+                    if (next == goal) return true;
+                    pending.Enqueue(next);
+                }
+            }
+            return false;
         }
     }
 }

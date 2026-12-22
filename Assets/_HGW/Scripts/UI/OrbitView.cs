@@ -38,7 +38,7 @@ namespace HGW.ChallengeUI
             dragging &= Input.GetMouseButton(1) && Application.isFocused;
             if (dragging)
             {
-                Vector3 delta = (Input.mousePosition-previous)/Mathf.Max(1,Screen.height);
+                Vector3 delta = (Input.mousePosition-previous)*DemoSettings.Current.CameraScale/Mathf.Max(1,Screen.height);
                 previous = Input.mousePosition;
                 Yaw += delta.x*200;
                 Pitch -= delta.y*95;

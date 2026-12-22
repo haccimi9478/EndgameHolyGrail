@@ -34,14 +34,18 @@ namespace HGW.ChallengeUI
         }
 
         readonly Dictionary<int, Encounter> encounters = new Dictionary<int, Encounter>();
-        readonly ChallengeRunState run = new ChallengeRunState();
+        ChallengeRunState run = new ChallengeRunState();
         readonly List<int> route = new List<int>();
         ExplorationGrid grid;
+        IReadOnlyList<IslandCampaign.Encounter> islandBattles;
         Transform player, actors;
         LineRenderer hover, destination, trail;
         Material lines;
         Canvas feedback;
-        UnityEngine.UI.Text prompt;
+        UnityEngine.UI.Text prompt, interactionLabel;
+        RectTransform notice, interaction;
+        CanvasGroup interactionFade;
+        int promptedTarget=-1;
         Font font;
         int current, focus = -1, hovered = -1;
         float progress, messageUntil;
@@ -61,6 +65,7 @@ namespace HGW.ChallengeUI
             actors.SetParent(worldRoot.transform, false);
             lines = new Material(Shader.Find("Sprites/Default"));
             current = grid.spawn;
+            LoadExpedition();
             player = Piece("Player", current, "Pilgrim", 1.02f, Gold);
             center = player.position;
             center.y = 0;
@@ -71,19 +76,44 @@ namespace HGW.ChallengeUI
             trail = NewLine(actors, Gold, .042f);
             hover.enabled = destination.enabled = false;
             Place("SummoningAltar", MapEventType.Church, "召唤初始英灵", "Altar", -12f, 4.33013f);
-            foreach (var group in IslandCampaign.Battles)
-                Place(group.Id,MapEventType.Combat,group.Title,"CrossedSwords",cell:group.Cell);
+            islandBattles = IslandLevelBook.Load(grid);
+            foreach (var group in islandBattles)
+                Place(group.Id,MapEventType.Combat,group.Title,"CrossedSwords",cell:group.Cell,group:group);
             Place("Intel_1", MapEventType.Intel, "骑士密卷", "Codex");
             Place("Intel_2", MapEventType.Intel, "骑士密卷", "Codex", -2, -6.062f);
             Place("Intel_3", MapEventType.Intel, "骑士密卷", "Codex", 8, 7.794f);
             Place("Boss", MapEventType.Boss, "王座上的亚瑟", "Crown");
+            if(run.Scrolls>=2 && !run.MordredRecruited)
+                Place("Mordred",MapEventType.MordredChallenge,"骑士的不忠","Thorn");
             CreateFeedback();
             BuildMenus();
             BuildObjective();
-            BuildCombatPrompt();
+            BuildMapPrompts();
             EnterRegion(grid.cells[current].stage);
             PositionCamera();
+            BeginSaving();
+#if UNITY_EDITOR
+            var draft = UnityEditor.SessionState.GetString(TrialKey, "");
+            if (draft.Length > 0)
+            {
+                UnityEditor.SessionState.EraseString(TrialKey);
+                var level = JsonUtility.FromJson<IslandLevel>(draft);
+                if (level.CheckBoard() != null) return;
+                run.ServantSummoned = true;
+                run.Kit.Councillor = UnityEditor.SessionState.GetBool(TrialKey + ".Council",true);
+                run.Kit.PrepareTrial(level.stage);
+                run.DragonTeeth = 2;
+                fighting = true;
+                RenderSettings.ambientLight = new Color32(116,137,158,255);
+                gameObject.AddComponent<TacticalBattleDemo>().Initialize(feedback,mapCamera,worldRoot,run,
+                    level.CreateEvent(),(won,reason) => UnityEditor.EditorApplication.ExitPlaymode());
+            }
+#endif
         }
+
+#if UNITY_EDITOR
+        public const string TrialKey = "HGW.IslandEditor.Trial";
+#endif
 
         void OnDestroy()
         {
@@ -117,8 +147,9 @@ namespace HGW.ChallengeUI
         }
 
         void Place(string name, MapEventType type, string title, string art,
-            float x = float.NaN, float z = 0, int cell = -1)
+            float x = float.NaN, float z = 0, int cell = -1, IslandCampaign.Encounter group = null)
         {
+            if (completed.Contains(name)) return;
             int index = cell >= 0 ? cell : grid.Nearest(float.IsNaN(x) ?
                 grailMap.Find("30_Events/Socket_" + name).position : new Vector3(x,0,z));
             if (type == MapEventType.Church) altarIndex = index;
@@ -134,7 +165,7 @@ namespace HGW.ChallengeUI
                 type == MapEventType.Church ? 1.14f : hostile ? .94f : .54f, hostile ? Red : Cyan);
             var meshes=model.GetComponentsInChildren<MeshRenderer>();
             encounters.Add(index, new Encounter {
-                item = new MapEventState(name, type, title, "", Vector2.zero), model = model,
+                item = new MapEventState(name, type, title, "", Vector2.zero,group), model = model,
                 meshes = meshes, blades=type==MapEventType.Combat ? AssembleSwords(model,meshes) : null
             });
         }
@@ -235,19 +266,26 @@ namespace HGW.ChallengeUI
             PositionCamera();
         }
 
+        internal bool UsesEscape => fighting
+            ? TryGetComponent<TacticalBattleDemo>(out var combat) && combat.UsesEscape
+            : page!=0 && pendingHex==0;
+
         void Update()
         {
-            if (fighting) return;
-            if (MenuInput()) { combatPrompt.gameObject.SetActive(false); return; }
+            if (fighting || DemoMenu.Blocked) return;
+            if (MenuInput()) return;
             Step(Time.deltaTime);
             CameraInput();
+            bool overUI=EventSystem.current.IsPointerOverGameObject();
             var ray = mapCamera.ScreenPointToRay(Input.mousePosition);
-            hovered = grid.Pick(ray);
+            hovered = -1;
             float nearest = float.PositiveInfinity;
             foreach (var pair in encounters)
             {
                 foreach(var mesh in pair.Value.meshes)
                 {
+                    // Reject distant meshes before transforming the ray into model space.
+                    if (!mesh.bounds.IntersectRay(ray)) continue;
                     // Raycast in model space so rotating the swords does not enlarge their hit area.
                     var inv=mesh.transform.worldToLocalMatrix;
                     var local=new Ray(inv.MultiplyPoint3x4(ray.origin),inv.MultiplyVector(ray.direction));
@@ -258,27 +296,19 @@ namespace HGW.ChallengeUI
                     nearest = dist;
                 }
             }
+            if (hovered < 0) hovered = grid.Pick(ray);
+            if(overUI) hovered=-1;
             hover.enabled = !mapView.Dragging && !dragging && hovered >= 0;
             if (hover.enabled)
             {
                 hover.transform.position = grid.cells[hovered].Top;
                 hover.startColor = hover.endColor = Accessible(hovered) ? Cyan : CardSurface.Rose;
             }
-            if (Input.GetMouseButtonDown(0) && hover.enabled && !EventSystem.current.IsPointerOverGameObject()) MoveTo(hovered);
-            if (route.Count > 0) { prompt.enabled = false; combatPrompt.gameObject.SetActive(false); return; }
-            var target = Nearby();
-            if (Input.GetKeyDown(KeyCode.E) && target >= 0) { Interact(target); return; }
-            bool hostile = target >= 0 && Hostile(encounters[target].item.Type);
-            if (hostile) ShowCombatPrompt(encounters[target]);
-            else combatPrompt.gameObject.SetActive(false);
-            if (Time.time >= messageUntil)
-            {
-                prompt.enabled = !hostile && target >= 0;
-                if (prompt.enabled) prompt.text = "E  ·  " +
-                    (target == altarIndex && run.ServantSummoned ? "查看契约英灵" : encounters[target].item.Title);
-            }
-            var pos = mapCamera.WorldToScreenPoint(player.position);
-            prompt.rectTransform.position = new Vector3(pos.x, hostile || target == altarIndex ? Screen.height*.15f : pos.y - Screen.height*.055f, 0);
+            if (Input.GetMouseButtonDown(0) && hover.enabled) MoveTo(hovered);
+            if (route.Count>0) { HideMapPrompts(); return; }
+            int target=Nearby();
+            if (Input.GetKeyDown(KeyCode.E) && target>=0) { Interact(target); return; }
+            UpdateMapPrompts(target);
         }
 
         int Nearby()
@@ -348,6 +378,8 @@ namespace HGW.ChallengeUI
             trail.SetPosition(0,p+Vector3.up*.07f);
             if (progress < 1) return;
             current = route[0];
+            Checkpoint();
+            DemoMenu.Sound(move:true);
             EnterRegion(grid.cells[current].stage);
             route.RemoveAt(0);
             progress = 0;
@@ -362,40 +394,70 @@ namespace HGW.ChallengeUI
             feedback = new GameObject("Interaction",typeof(RectTransform),typeof(Canvas)).GetComponent<Canvas>();
             feedback.transform.SetParent(transform,false);
             feedback.renderMode = RenderMode.ScreenSpaceOverlay;
-            prompt = new GameObject("Hint",typeof(RectTransform)).AddComponent<UnityEngine.UI.Text>();
-            prompt.transform.SetParent(feedback.transform,false);
             font = Font.CreateDynamicFontFromOSFont(new[]{"Microsoft YaHei","SimHei","Arial"},32);
-            prompt.font = font;
-            prompt.fontSize = 19;
-            prompt.fontStyle = FontStyle.Bold;
-            prompt.alignment = TextAnchor.MiddleCenter;
-            prompt.rectTransform.sizeDelta = new Vector2(380,55);
-            prompt.raycastTarget = false;
-            var strip=Plate(feedback.transform,0,0,360,46,Ink);
-            strip.transform.SetAsFirstSibling();
-            CardSurface.Depth(strip.rectTransform,CardSurface.Mint);
-            hintStrip=strip.rectTransform;
-            hintStrip.pivot=Vector2.one*.5f;
-            strip.gameObject.SetActive(false);
-            prompt.enabled = false;
         }
 
-        RectTransform hintStrip;
-        void LateUpdate()
+        void BuildMapPrompts()
         {
-            if(!hintStrip) return;
-            bool visible=prompt.isActiveAndEnabled && page==0 && !fighting;
-            if(hintStrip.gameObject.activeSelf!=visible) hintStrip.gameObject.SetActive(visible);
-            if(!visible) return;
-            hintStrip.sizeDelta=new Vector2(360,46);
-            hintStrip.position=prompt.transform.position;
+            interaction=Box(shortcuts,"InteractionPrompt",0,0,310,54);
+            interaction.anchorMin=interaction.anchorMax=interaction.pivot=new Vector2(.5f,0);
+            interactionFade=interaction.gameObject.AddComponent<CanvasGroup>();
+            interactionFade.blocksRaycasts=false;
+            IvoryRelief.Mount(interaction,IvoryRelief.Cut.Badge,IvoryRelief.Ivory,IvoryRelief.Bronze,3);
+            GuideGraphic.Key(interaction,font,"E",30,15,37);
+            interactionLabel=Label(interaction,"",72,0,214,54,19,Ink,true);
+            interactionLabel.fontStyle=FontStyle.Bold;
+            interactionLabel.resizeTextForBestFit=true;
+            interactionLabel.resizeTextMinSize=15;
+            interactionLabel.resizeTextMaxSize=19;
+            notice=Box(shortcuts,"FieldNotice",0,0,494,46);
+            notice.anchorMin=notice.anchorMax=notice.pivot=new Vector2(.5f,0);
+            IvoryRelief.Mount(notice,IvoryRelief.Cut.Badge,IvoryRelief.Ivory,IvoryRelief.Bronze,2);
+            prompt=Label(notice,"",24,0,446,46,18,IvoryRelief.Blue,true);
+            prompt.resizeTextForBestFit=true;
+            prompt.resizeTextMaxSize=18;
+            prompt.resizeTextMinSize=14;
+            HideMapPrompts();
+        }
+
+        void HideMapPrompts()
+        {
+            promptedTarget=-1;
+            if(interaction.gameObject.activeSelf) interaction.gameObject.SetActive(false);
+            if(notice.gameObject.activeSelf) notice.gameObject.SetActive(false);
+        }
+
+        void UpdateMapPrompts(int target)
+        {
+            if(titleGroup.gameObject.activeSelf) { HideMapPrompts(); return; }
+            if(target!=promptedTarget)
+            {
+                promptedTarget=target;
+                interaction.gameObject.SetActive(target>=0);
+                interactionFade.alpha=0;
+                if(target>=0)
+                {
+                    var item=encounters[target].item;
+                    interactionLabel.text=Hostile(item.Type) ? "开始战斗  ·  "+item.Title :
+                        target==altarIndex ? run.ServantSummoned ? "查看契约英灵" : "召唤初始英灵" :
+                        "拾取  ·  "+item.Title;
+                }
+            }
+            if(target>=0 && interactionFade.alpha<1)
+            {
+                interactionFade.alpha=Mathf.MoveTowards(interactionFade.alpha,1,Time.unscaledDeltaTime*6);
+                interaction.anchoredPosition=Vector2.up*Mathf.SmoothStep(20,36,interactionFade.alpha);
+            }
+            bool showing=Time.time<messageUntil;
+            if(notice.gameObject.activeSelf!=showing) notice.gameObject.SetActive(showing);
+            if(showing) notice.anchoredPosition=Vector2.up*(target>=0 ? 105 : 40);
         }
 
         void Notify(string text)
         {
-            messageUntil = Time.time + 2.4f;
-            prompt.enabled = true;
-            prompt.text = text;
+            RefreshSupplies();
+            messageUntil=Time.time+2.4f;
+            prompt.text=text;
         }
 
         public void Interact(int index)
@@ -421,50 +483,23 @@ namespace HGW.ChallengeUI
                     Place("Mordred", MapEventType.MordredChallenge, "骑士的不忠", "Thorn");
                     Notify("密卷已拼合  ·  莫德雷德出现");
                 }
+                RefreshObjective();
+                Checkpoint();
             }
 
         }
 
-        RectTransform combatPrompt;
-        UnityEngine.UI.Text foeName, engageLabel;
-
-        void BuildCombatPrompt()
-        {
-            combatPrompt = Box(feedback.transform,"Engage",0,0,310,54);
-            combatPrompt.anchorMin = combatPrompt.anchorMax = combatPrompt.pivot = Vector2.one*.5f;
-            CardSurface.Depth(Plate(combatPrompt,0,0,310,54,Ink).rectTransform,CardSurface.Rose);
-            Plate(combatPrompt,0,52,310,2,CardSurface.Rose);
-            Plate(combatPrompt,10,8,38,36,Brass);
-            Label(combatPrompt,"E",10,8,38,36,24,Ink,true).fontStyle = FontStyle.Bold;
-            engageLabel = Label(combatPrompt,"开始战斗",60,0,96,52,21,Pearl);
-            Plate(combatPrompt,157,14,1,24,Slate);
-            foeName = Label(combatPrompt,"",164,0,142,52,17,Brass,true);
-            combatPrompt.gameObject.SetActive(false);
-        }
-
-        void ShowCombatPrompt(Encounter target)
-        {
-            if (!combatPrompt.gameObject.activeSelf) combatPrompt.gameObject.SetActive(true);
-            engageLabel.text = run.ServantSummoned ? "开始战斗" : "尚未召唤";
-            foeName.text = run.ServantSummoned ? target.item.Title : "请返回教堂";
-            var bounds=target.Bounds;
-            var pos = mapCamera.WorldToScreenPoint(bounds.center);
-            float scale = feedback.scaleFactor;
-            pos.x = Mathf.Clamp(pos.x,168*scale,Screen.width-168*scale);
-            float above = Mathf.Max(pos.y + bounds.extents.magnitude * Screen.height / (2*mapCamera.orthographicSize),
-                mapCamera.WorldToScreenPoint(player.position+Vector3.up*1.02f).y)+46*scale;
-            pos.y = Mathf.Clamp(above,62*scale,Screen.height-108*scale);
-            pos.z = 0;
-            combatPrompt.position = pos;
-        }
 
         System.Collections.IEnumerator EnterBattle(int index, MapEventState item)
         {
+            Checkpoint();
             fighting = true;
             dragging = false;
-            prompt.enabled = hover.enabled = false;
-            combatPrompt.gameObject.SetActive(false);
+            hover.enabled=false;
+            HideMapPrompts();
             titleGroup.gameObject.SetActive(false);
+            objectiveGroup.alpha=1;
+            objectiveGroup.blocksRaycasts=true;
             shortcuts.gameObject.SetActive(false);
             // Independent overlay survives deactivation of the exploration canvas.
             var curtain = new GameObject("DuelCurtain",typeof(RectTransform),typeof(Canvas),
@@ -484,6 +519,13 @@ namespace HGW.ChallengeUI
             var right = Plate(curtain.transform,0,0,0,0,Ink).rectTransform;
             Stretch(left);
             Stretch(right);
+            foreach (var curtainHalf in new[]{left,right})
+            {
+                var mist=Box(curtainHalf,"CloudBank",0,0,0,0).gameObject.AddComponent<UnityEngine.UI.RawImage>();
+                Stretch(mist.rectTransform);
+                mist.raycastTarget=false;
+                mist.texture=Resources.Load<Texture2D>("TideCourt/CloudBank");
+            }
             var emblem = Box(curtain.transform,"Seal",0,0,600,300);
             emblem.anchorMin = emblem.anchorMax = emblem.pivot = Vector2.one*.5f;
             var fade = emblem.gameObject.AddComponent<CanvasGroup>();
@@ -497,16 +539,16 @@ namespace HGW.ChallengeUI
                 tick.rectTransform.anchoredPosition = new Vector2(Mathf.Sin(a),Mathf.Cos(a))*187;
                 tick.rectTransform.localRotation = Quaternion.Euler(0,0,-i*7.5f);
             }
-            CardSurface.Depth(Plate(emblem,0,81,600,138,Ink).rectTransform,CardSurface.Rose);
-            Plate(emblem,0,81,600,2,Brass);
-            Plate(emblem,0,217,600,2,Brass);
+            CardSurface.Depth(Plate(emblem,0,81,600,138,Ink).rectTransform,IvoryRelief.Bronze);
+            IvoryRelief.Piece(emblem,0,76,150,88);
+            IvoryRelief.Piece(emblem,1,524,150,88);
             Label(emblem,"战   斗   开   始",0,93,600,32,21,Brass,true);
             Label(emblem,item.Title,0,124,600,79,48,Pearl,true).fontStyle = FontStyle.Bold;
             var battle = GetComponent<TacticalBattleDemo>() ?? gameObject.AddComponent<TacticalBattleDemo>();
             for (int phase=0;phase<2;phase++)
             {
                 float duration = phase==0 ? .32f : .38f;
-                for (float t=0;t<1;t+=Time.unscaledDeltaTime/duration)
+                for (float t=0;t<1;t+=Time.deltaTime/duration)
                 {
                     float amount = Mathf.SmoothStep(0,1,phase==0 ? t : 1-t);
                     left.anchorMax = new Vector2(.501f*amount,1);
@@ -523,6 +565,7 @@ namespace HGW.ChallengeUI
                 emblem.localScale = Vector3.one;
                 yield return null;
                 RenderSettings.ambientLight = new Color32(116,137,158,255);
+                int teethBeforeBattle=run.DragonTeeth;
                 battle.Initialize(feedback,mapCamera,worldRoot,run,item,(won,reason) =>
                 {
                     fighting = false;
@@ -531,26 +574,45 @@ namespace HGW.ChallengeUI
                     RenderSettings.ambientLight = ambient;
                     if (!won)
                     {
-                        Notify(reason=="RoundLimit" ? "回合耗尽，可再次挑战" : "已撤退，可再次挑战");
+                        bool refund=run.DragonTeeth<teethBeforeBattle;
+                        run.DragonTeeth=teethBeforeBattle;
+                        Notify((reason=="RoundLimit" ? "回合耗尽" : "已撤退")+(refund ? "，已返还龙牙" : "，可再次挑战"));
+                        if(SaveFailed) Checkpoint();
                         return;
                     }
-                    if (!encounters.ContainsKey(index)) return;
-                    Remove(index);
-                    if (item.Type == MapEventType.Boss) { run.BossDefeated = true; Notify("亚瑟王已击败"); }
-                    else if (item.Type == MapEventType.MordredChallenge)
-                    { run.MordredRecruited = true; Notify("莫德雷德已加入"); }
-                    else { run.DragonTeeth++; Notify(run.Kit.Award() ? "龙牙 +1  ·  获得龙鳞护符" : "战斗胜利  ·  龙牙 +1"); }
+                    SettleVictory(index,item);
                     RefreshObjective();
-                });
+                    if(pendingHex!=0) OpenPage(4);
+                },()=>SettleVictory(index,item));
                 battle.enabled = false;
-                yield return new WaitForSecondsRealtime(.34f);
+                yield return new WaitForSeconds(.34f);
             }
             Destroy(curtain);
             battle.enabled = true;
         }
 
+        // The bridge has a debrief. Commit before the player can quit from it.
+        // The normal return callback may run later, so use removal as the once-only guard.
+        void SettleVictory(int index, MapEventState item)
+        {
+            if(!encounters.ContainsKey(index)) return;
+            Remove(index);
+            if(item.Type==MapEventType.Boss) { run.BossDefeated=true; Notify("亚瑟王已击败"); }
+            else if(item.Type==MapEventType.MordredChallenge)
+            { run.MordredRecruited=true; Notify("莫德雷德已加入"); }
+            else { run.DragonTeeth++; Notify(run.Kit.Award() ? "龙牙 +1  ·  获得龙鳞护符" : "战斗胜利  ·  龙牙 +1"); }
+            int stage=grid.cells[index].stage;
+            if(Remaining(stage)==0 && run.Kit.Hex.CanClaim(stage))
+            {
+                pendingHex=stage;
+                hexLoot=prompt.text;
+            }
+            WriteCheckpoint();
+        }
+
         void Remove(int index)
         {
+            completed.Add(encounters[index].item.Id);
             Destroy(encounters[index].model.gameObject);
             encounters.Remove(index);
         }

@@ -56,7 +56,7 @@ namespace HGW.Tactical
                     yield return Card("knight_lance","破阵突刺","日字位单敌受 36 伤害\n可越过棋子与障碍",12,2,2,BattleSkillTarget.Enemy,36);
                     break;
                 case ChessPiece.Pawn:
-                    yield return Card(Passive,"普攻","十字相邻时自动攻击一次\n造成 18 伤害，每回合限一次",0,1,0,BattleSkillTarget.Enemy,18);
+                    yield return Card(Passive,"普攻","十字相邻时自动攻击一次\n造成 18 伤害，自身行动时刷新",0,1,0,BattleSkillTarget.Enemy,18);
                     break;
             }
         }
@@ -132,7 +132,7 @@ namespace HGW.Tactical
                 if (card.ShieldAmount>0) target.AddShield(card.ShieldAmount);
                 else
                 {
-                    total+=target.TakeDamage(card.Damage,card.Id=="rook_arrow"?20:0);
+                    total+=target.TakeDamage(card.Damage,SkillPierce(card));
                     if(card.Id=="bishop_bash" && target.IsAlive)
                     {
                         var end=new GridPosition(2*p.X-actor.Position.X,2*p.Y-actor.Position.Y);
@@ -153,7 +153,7 @@ namespace HGW.Tactical
                 if(!pawn.IsAutomatic || !pawn.IsAlive || pawn.HasAttacked) continue;
                 foreach(var enemy in enemies)
                 {
-                    if(!TryAttack(pawn,enemy)) continue;
+                    if(!Strike(pawn,enemy)) continue;
                     if(IsFinished) return;
                     break;
                 }

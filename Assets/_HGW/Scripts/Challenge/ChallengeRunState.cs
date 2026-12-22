@@ -46,6 +46,7 @@ namespace HGW.Challenge
         public string Title { get; }
         public string Description { get; }
         public Vector2 MapPosition { get; }
+        public Tactical.IslandCampaign.Encounter Encounter { get; }
         public bool IsUsed { get; private set; }
 
         public MapEventState(
@@ -53,13 +54,15 @@ namespace HGW.Challenge
             MapEventType type,
             string title,
             string description,
-            Vector2 mapPosition)
+            Vector2 mapPosition,
+            Tactical.IslandCampaign.Encounter encounter = null)
         {
             Id = id;
             Type = type;
             Title = title;
             Description = description;
             MapPosition = mapPosition;
+            Encounter = encounter;
         }
 
         public void MarkUsed()

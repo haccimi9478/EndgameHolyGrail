@@ -98,7 +98,7 @@ namespace HGW.Story
 
             var campaign = ScriptableObject.CreateInstance<CampaignDefinition>();
             campaign.Initialize(
-                "终焉圣杯战争・三日垂直切片",
+                "棋灵决・三日垂直切片",
                 3,
                 new[] { master, clueLedger, barrierSigil, rogueServant },
                 new[] { chapel, clockTower, grailVigil });

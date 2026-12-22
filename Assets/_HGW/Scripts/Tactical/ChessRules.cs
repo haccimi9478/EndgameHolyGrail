@@ -104,7 +104,7 @@ namespace HGW.Tactical
                             steps.Add(new GridPosition(start.X+i*Math.Sign(end.X-start.X),start.Y+i*Math.Sign(end.Y-start.Y)));
                     best=new GuardIntent(target,steps.ToArray(),end,CanStrikeFrom(enemy,end,target.Position));
                 }
-                if (t>=bestTurns || enemy.HasMoved || enemy.MoveDistance==0) continue;
+                if (t>=bestTurns || enemy.MoveDistance==0) continue;
                 int reach=enemy.Piece==ChessPiece.Knight ? 2 : enemy.MoveDistance;
                 for (int x=cell.X-reach;x<=cell.X+reach;x++)
                 for (int y=cell.Y-reach;y<=cell.Y+reach;y++)

@@ -95,6 +95,7 @@ namespace HGW.Tactical
             new Dictionary<string, int>(StringComparer.Ordinal);
 
         public IReadOnlyList<BattleSkillDefinition> Available { get; }
+        readonly bool keepCore;
         public int BattleManaCap { get; }
         public int ManaBudget => Math.Max(1, BattleManaCap * 3 / 2);
         public int ConfiguredCost { get; private set; }
@@ -103,10 +104,11 @@ namespace HGW.Tactical
 
         public SkillLoadoutState(
             int battleManaCap,
-            IReadOnlyList<BattleSkillDefinition> available)
+            IReadOnlyList<BattleSkillDefinition> available, bool keepCore=false)
         {
             BattleManaCap = Math.Max(1, battleManaCap);
             Available = available ?? Array.Empty<BattleSkillDefinition>();
+            this.keepCore=keepCore;
         }
 
         public int GetCount(string skillId)
@@ -125,6 +127,11 @@ namespace HGW.Tactical
             }
 
             var current = GetCount(skillId);
+            if (keepCore && (skillId=="master_missile" || skillId=="servant_burst") && current+delta<1)
+            {
+                reason="核心技能至少保留一张。";
+                return false;
+            }
             var next = Math.Max(0, Math.Min(definition.MaxCopies, current + delta));
             if (next == current)
             {
@@ -152,12 +159,9 @@ namespace HGW.Tactical
             for (var index = 0; index < Available.Count; index++)
             {
                 var definition = Available[index];
-                if (definition.IsNoblePhantasm || index >= 3)
-                {
-                    continue;
-                }
                 TryChangeCount(definition.Id, 1, out _);
             }
+            TryChangeCount("servant_burst",1,out _);
         }
 
         public List<BattleSkillStack> BuildStacks()
@@ -209,7 +213,7 @@ namespace HGW.Tactical
             new BattleSkillDefinition(
                 "servant_burst",
                 "魔力放出",
-                "对两格内敌人造成 42 点伤害。小技能冷却两回合。",
+                "对两格内敌人造成 42 点伤害，剑士获得 16 点护盾。冷却两次行动。",
                 "ui_icon_sword",
                 18,
                 2,

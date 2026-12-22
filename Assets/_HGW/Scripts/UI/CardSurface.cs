@@ -8,8 +8,6 @@ namespace HGW.ChallengeUI
     public sealed class CardSurface : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler,
         IPointerDownHandler, IPointerUpHandler
     {
-        public static readonly Color Ink = new Color32(23,29,37,255);
-        public static readonly Color Paper = new Color32(240,241,236,255);
         public static readonly Color Mint = new Color32(45,227,184,255);
         public static readonly Color Amber = new Color32(255,176,67,255);
         public static readonly Color Rose = new Color32(255,85,112,255);
@@ -18,13 +16,13 @@ namespace HGW.ChallengeUI
         RectTransform hit, face;
         Button button;
         CanvasGroup group;
-        Image lip, shadow;
+        IvoryRelief surface;
+        Color resting;
         CardSheen sheen;
         Camera cam;
         bool over, down, idle;
         float lift, sweep;
         Vector2 tilt;
-        Color accent;
 
         public static RectTransform Layer(Transform parent,string name,float x,float y,float w,float h)
         {
@@ -36,25 +34,11 @@ namespace HGW.ChallengeUI
             return r;
         }
 
-        public static Image Fill(Transform parent,float x,float y,float w,float h,Color color)
-        {
-            var image=Layer(parent,"Trim",x,y,w,h).gameObject.AddComponent<Image>();
-            image.color=color;
-            image.raycastTarget=false;
-            return image;
-        }
-
         public static void Depth(RectTransform panel,Color accent,float depth=5)
         {
-            var w=panel.sizeDelta.x;
-            var h=panel.sizeDelta.y;
-            var cast=panel.gameObject.AddComponent<Shadow>();
-            cast.effectColor=new Color(0,0,0,.4f);
-            cast.effectDistance=new Vector2(depth*.6f,-depth);
-            Fill(panel,0,0,w,2,new Color(1,1,1,.22f));
-            Fill(panel,0,h-3,w,3,new Color(0,0,0,.26f));
-            Fill(panel,0,0,Mathf.Min(w*.25f,84),4,accent);
-            Fill(panel,w-20,h-4,20,4,accent);
+            var cut=panel.sizeDelta.x>=1000 ? IvoryRelief.Cut.Hall :
+                panel.sizeDelta.y<60 ? IvoryRelief.Cut.Badge : IvoryRelief.Cut.Tablet;
+            IvoryRelief.Mount(panel,cut,IvoryRelief.Ivory,accent,depth);
         }
 
         public static RawImage Icon(Transform parent,int id,float x,float y,float size)
@@ -66,12 +50,14 @@ namespace HGW.ChallengeUI
             return image;
         }
 
-        public static RectTransform Bind(RectTransform host,Color baseColor,Color edge)
+        public static RectTransform Bind(RectTransform host,Color baseColor,Color edge) =>
+            Bind(host,baseColor,edge,host.GetComponent<Button>() && host.sizeDelta.y<72 ? IvoryRelief.Cut.Button : IvoryRelief.Cut.Tablet);
+
+        internal static RectTransform Bind(RectTransform host,Color baseColor,Color edge,IvoryRelief.Cut cut)
         {
             var motion=host.gameObject.AddComponent<CardSurface>();
             motion.hit=host;
             motion.button=host.GetComponent<Button>();
-            motion.accent=edge;
             var target=host.GetComponent<Image>() ?? host.gameObject.AddComponent<Image>();
             target.color=Color.clear;
             target.raycastTarget=true;
@@ -81,16 +67,14 @@ namespace HGW.ChallengeUI
                 motion.button.targetGraphic=target;
             }
             float w=host.sizeDelta.x,h=host.sizeDelta.y;
-            motion.shadow=Fill(host,2,5,w,h,new Color(0,0,0,.33f));
-            Fill(host,0,3,w,h,new Color32(9,14,21,255));
-            var top=Fill(host,0,0,w,h,baseColor).rectTransform;
+            var top=Layer(host,"Carved face",0,0,w,h);
             motion.face=top;
+            motion.resting=baseColor;
+            motion.surface=IvoryRelief.Mount(top,cut,
+                baseColor,edge,4);
             motion.group=top.gameObject.AddComponent<CanvasGroup>();
             top.anchorMin=top.anchorMax=top.pivot=Vector2.one*.5f;
             top.anchoredPosition=Vector2.zero;
-            Fill(top,0,0,w,2,new Color(1,1,1,.27f));
-            Fill(top,0,h-2,w,2,new Color(0,0,0,.21f));
-            motion.lip=Fill(top,0,0,Mathf.Min(32,w*.25f),3,edge);
             motion.sheen=CardSheen.Add(top);
             return top;
         }
@@ -146,10 +130,8 @@ namespace HGW.ChallengeUI
             face.anchoredPosition=Vector2.up*(lift*4);
             face.localRotation=Quaternion.Euler(-tilt.y*5,tilt.x*5,-tilt.x*1.25f);
             face.localScale=Vector3.one*(1+.024f*lift);
-            shadow.rectTransform.anchoredPosition=new Vector2(2+lift*2,-5-lift*3);
-            lip.rectTransform.sizeDelta=new Vector2(Mathf.Lerp(Mathf.Min(32,hit.sizeDelta.x*.25f),hit.sizeDelta.x,lift),3);
-            lip.color=Color.Lerp(accent,Color.white,.32f*lift);
-            sheen.Show(sweep,tilt.x,.74f*Mathf.Clamp01(lift));
+            surface.color=Color.Lerp(resting,Color.white,.18f*Mathf.Clamp01(lift));
+            sheen.Show(sweep,tilt.x,.5f*Mathf.Clamp01(lift));
         }
     }
 }

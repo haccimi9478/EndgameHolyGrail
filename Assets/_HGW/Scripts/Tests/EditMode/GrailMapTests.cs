@@ -10,6 +10,26 @@ namespace HGW.Tests
     public class GrailMapTests
     {
         [Test]
+        public void RepeatedRoutesKeepPreviousPathsAndRespectLockedBridges()
+        {
+            var grid = new ExplorationGrid
+            {
+                cells = new[]
+                {
+                    new ExplorationGrid.Cell { links = new[] { 1, 2 } },
+                    new ExplorationGrid.Cell { links = new[] { 0, 3 }, occupied = true },
+                    new ExplorationGrid.Cell { links = new[] { 0, 3 }, stage = 1 },
+                    new ExplorationGrid.Cell { links = new[] { 1, 2 } }
+                }
+            };
+            var detour = grid.Route(0, 3, _ => false, 1);
+            var fallback = grid.Route(0, 3, _ => false, 0);
+            CollectionAssert.AreEqual(new[] { 2, 3 }, detour);
+            CollectionAssert.AreEqual(new[] { 1, 3 }, fallback);
+            Assert.IsEmpty(grid.Route(0, 2, null, 0));
+        }
+
+        [Test]
         public void OrdinaryCombatUsesMirroredWhiteSwords()
         {
             var model=Resources.Load<GameObject>("IslandPieces/CrossedSwords");

@@ -8,42 +8,60 @@ namespace HGW.ChallengeUI
 {
     public sealed partial class TacticalBattleDemo
     {
-        enum Field { Range, Target, Move, Threat, Selected }
-        readonly Material[] fieldMaterials=new Material[5];
+        enum Field { Range, Target, Move, Threat, Selected, Contact }
+        readonly Material[] fieldMaterials=new Material[6];
         readonly List<GameObject> lights=new List<GameObject>();
         int lightCount;
 
+        readonly List<BattleUnitState> forecastUnits=new();
+
+        void ClearForecast()
+        {
+            foreach (var u in forecastUnits)
+                if (badges.TryGetValue(u,out var badge) && badge.label)
+                    badge.label.text=u.DisplayName+"  "+badge.hp;
+            forecastUnits.Clear();
+        }
+
         void ClearLights()
         {
+            ClearForecast();
+            ClearMotes();
             for (int i=0;i<lightCount;i++) lights[i].SetActive(false);
             lightCount=0;
+        }
+
+        static GameObject GroundQuad(Transform parent,string name)
+        {
+            var quad=GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name=name;
+            var hit=quad.GetComponent<Collider>();
+            hit.enabled=false;
+            Destroy(hit);
+            quad.transform.SetParent(parent,false);
+            quad.transform.localRotation=Quaternion.Euler(90,0,0);
+            quad.transform.localScale=Vector3.one*1.18f;
+            var renderer=quad.GetComponent<Renderer>();
+            renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows=false;
+            return quad;
         }
 
         void LightCell(GridPosition cell,Field mode)
         {
             if (lightCount==lights.Count)
-            {
-                var quad=GameObject.CreatePrimitive(PrimitiveType.Quad);
-                quad.name="BoardLight";
-                var hit=quad.GetComponent<Collider>();
-                hit.enabled=false;
-                Destroy(hit);
-                quad.transform.SetParent(arenaRoot.transform,false);
-                quad.transform.localRotation=Quaternion.Euler(90,0,0);
-                quad.transform.localScale=Vector3.one*1.18f;
-                var renderer=quad.GetComponent<Renderer>();
-                renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
-                renderer.receiveShadows=false;
-                lights.Add(quad);
-            }
+                lights.Add(GroundQuad(arenaRoot.transform,"BoardLight"));
+            if (mode==Field.Target) AddMotes(Ground(cell));
             var q=lights[lightCount++];
             q.transform.position=Ground(cell)+Vector3.up*(.053f+.002f*(int)mode);
             q.GetComponent<Renderer>().sharedMaterial=fieldMaterials[(int)mode];
             q.SetActive(true);
         }
 
-        Material white, black, echoInk;
-        RawImage echo, portrait;
+        Material white, black, echoInk, medallionInk;
+        RawImage echo;
+        InitiativeMedallion portrait;
+        Texture2D pieceIcons;
         Text portraitName;
         BattleUnitState inspected;
         readonly Dictionary<Transform,float> headroom = new Dictionary<Transform,float>();
@@ -79,6 +97,7 @@ namespace HGW.ChallengeUI
             }
             var shader=Resources.Load<Shader>("Chess/Porcelain");
             white=new Material(shader);
+            white.SetColor("_Shade",new Color32(105,112,135,255));
             black=new Material(shader);
             black.SetColor("_Light",new Color32(66,72,87,255));
             black.SetColor("_Shade",new Color32(18,19,29,255));
@@ -92,19 +111,25 @@ namespace HGW.ChallengeUI
             echo.raycastTarget=false;
             echo.enabled=false;
             echo.transform.SetAsFirstSibling();
-            portrait=CreateRect("Portrait",side,new Vector2(101,100)).gameObject.AddComponent<RawImage>();
+            pieceIcons=Resources.Load<Texture2D>("Chess/PieceIcons");
+            medallionInk=new Material(Resources.Load<Shader>("Chess/Medallion"));
+            portrait=CreateRect("Portrait",side,new Vector2(80,80)).gameObject.AddComponent<InitiativeMedallion>();
+            portrait.material=medallionInk;
             portrait.raycastTarget=false;
-            Anchor(portrait.rectTransform,Vector2.up,Vector2.up,new Vector2(8,-8));
-            portraitName=Caption(side,"",23,122,13,224,42,TextColor);
+            Anchor(portrait.rectTransform,Vector2.up,Vector2.up,new Vector2(24,-20));
+            portraitName=Caption(side,"",21,114,19,213,33,IvoryRelief.Letter);
             portraitName.fontStyle=FontStyle.Bold;
         }
 
         void DisposeChess()
         {
             foreach (var mat in fieldMaterials) if (mat) Destroy(mat);
+            DisposeMotes();
+            forecastUnits.Clear();
             lights.Clear();
             lightCount=0;
             if (echoInk) Destroy(echoInk);
+            if (medallionInk) Destroy(medallionInk);
             if (white) Destroy(white);
             if (black) Destroy(black);
             headroom.Clear();
@@ -127,39 +152,40 @@ namespace HGW.ChallengeUI
             for (int i=0;i<slots.Length;i++) slots[i]=i==0 ? (ally?white:black) : (ally?black:white);
             rend.sharedMaterials=slots;
             model.transform.position+=Vector3.up*(root.position.y+.055f-rend.bounds.min.y);
+            GroundQuad(root,"ContactShadow").GetComponent<Renderer>().sharedMaterial=fieldMaterials[(int)Field.Contact];
             return rend.bounds.size.y+.055f;
         }
 
-        // Portraits use the summon illustrations and a two-cell transparent atlas.
-        void Art(BattleUnitState u, out Texture2D texture, out Rect uv, out Rect face, out bool paper)
+        // The original illustrations remain exclusive to the inspection echo.
+        void Art(BattleUnitState u, out Texture2D texture, out Rect uv, out bool paper)
         {
             paper=false;
             uv=new Rect(0,0,1,1);
-            face=new Rect(.24f,.48f,.52f,.52f);
             string path;
             switch(u.Id)
             {
                 case "master":
                     path="Chess/Regents";
                     uv=new Rect(0,0,.5f,1);
-                    face=new Rect(.092f,.60f,.26f,.39f);
                     break;
                 case "servant" when battle.Council:
                     path="AtlasUI/CouncilPortrait";
-                    face=new Rect(.14f,.54f,.61f,.41f);
                     paper=true;
                     break;
                 case "servant":
                     path="AtlasUI/Spells";
-                    uv=face=new Rect(.669f,.003f,.328f,.49f);
+                    uv=new Rect(.669f,.003f,.328f,.49f);
                     paper=true;
                     break;
-                case "mordred": case "mordred_ally": path="AtlasUI/Thorn"; break;
+                case "mordred": case "mordred_ally":
+                    path="AtlasUI/Thorn";
+                    break;
                 case string _ when u.Team==BattleTeam.Enemy && u.Piece==ChessPiece.Bishop:
-                    path="HGWArt/char_standee_enemy_ranged"; break;
+                    path="HGWArt/char_standee_enemy_ranged";
+                    break;
                 case string id when id.StartsWith("dragon_",System.StringComparison.Ordinal):
                     path="AtlasUI/Formation";
-                    uv=face=SkillFace.FormationUV(u.Piece switch {
+                    uv=SkillFace.FormationUV(u.Piece switch {
                         ChessPiece.Rook=>2, ChessPiece.Bishop=>4, ChessPiece.Knight=>6, _=>8
                     });
                     paper=true;
@@ -167,7 +193,6 @@ namespace HGW.ChallengeUI
                 default:
                     path="Chess/Regents";
                     uv=new Rect(1,0,-.5f,1);
-                    face=new Rect(.906f,.61f,-.25f,.375f);
                     break;
             }
             texture=Resources.Load<Texture2D>(path);
@@ -176,38 +201,62 @@ namespace HGW.ChallengeUI
         void FocusPortrait(BattleUnitState u)
         {
             if (u==null) return;
-            Art(u,out var tex,out _,out var face,out _);
-            portrait.texture=tex;
-            portrait.uvRect=face;
-            portraitName.text=RoleName(u)+"  /  "+u.DisplayName;
+            portrait.Bind(pieceIcons,u);
+            portraitName.text=u.DisplayName+"   ·   "+Cell(u.Position);
+            vitality.text=$"生命 {u.Health}/{u.MaxHealth}"+(u.Shield>0 ? $"   盾 {u.Shield}" : "");
+            lifeBar.sizeDelta=new Vector2(185f*u.Health/u.MaxHealth,4);
+            lifeBar.GetComponent<Image>().color=u.Team==BattleTeam.Ally ? IvoryRelief.Blue : IvoryRelief.Wine;
+            if (u.Team==BattleTeam.Enemy)
+                selectedText.text=$"{RoleName(u)}   {Rule(u)}   攻 {u.Attack}   速 {u.Speed}";
+            else if (!battle.DeploymentComplete)
+                selectedText.text=$"部署 A、B 列    {RoleName(u)}   速度 {u.Speed}";
+            else
+            {
+                if (!battle.CanCommand(u))
+                {
+                    selectedText.text=$"{RoleName(u)}    速度 {u.Speed}    行动条 {battle.ActionGauge(u):P0}    等待行动";
+                    return;
+                }
+                int bonus=battle.BonusMove(u);
+                string move=u.HasMoved && bonus==0 ? "已移动" : bonus>0 ? $"移动 +{bonus}" : "可移动";
+                string attack=u.HasAttacked?"已攻击":u.IsAutomatic?"自动警戒":"可攻击";
+                selectedText.text=$"{RoleName(u)}   速 {u.Speed}   攻 {u.Attack}   距 {u.AttackRange}   {move}   {attack}";
+            }
         }
 
         void Reveal(BattleUnitState u)
         {
             inspected=u;
-            if (u==null) {echo.enabled=false; return;}
-            Art(u,out var tex,out var uv,out _,out bool paper);
+            if (u==null) { ClearEcho(); return; }
+            Art(u,out var tex,out var uv,out bool paper);
             echo.texture=tex;
             echoInk.SetVector("_Crop",new Vector4(uv.x,uv.y,uv.width,uv.height));
             echoInk.SetFloat("_Key",paper ? 1 : 0);
             float aspect=tex.width*Mathf.Abs(uv.width)/(tex.height*uv.height);
             echo.rectTransform.sizeDelta=new Vector2(234,234/aspect);
             echo.enabled=true;
-            echoStart=Time.unscaledTime;
+            echoStart=Time.time;
             FocusPortrait(u);
             PlaceEcho();
+        }
+
+        void ClearEcho()
+        {
+            echo.enabled=false;
+            inspected=null;
+            FocusPortrait(selectedUnit ?? FindUnitById("servant") ?? FindUnitById("master"));
         }
 
         void PlaceEcho()
         {
             if (!echo || !echo.enabled || inspected==null) return;
-            float t=Time.unscaledTime-echoStart;
-            if (t>2.6f || !inspected.IsAlive || modal) { echo.enabled=false; return; }
+            float t=Time.time-echoStart;
+            if (t>2.6f || !inspected.IsAlive || modal) { ClearEcho(); return; }
             var side=inspected.Team==BattleTeam.Ally ? -1 : 1;
             var canvasRect=((RectTransform)battleRoot.transform).rect;
-            float x=side<0 ? -canvasRect.width*.5f+124 : canvasRect.width*.5f-505;
+            float x=side*(canvasRect.width*.5f-(side<0?282:155));
             echo.rectTransform.anchoredPosition=new Vector2(x,45+Mathf.SmoothStep(0,30,Mathf.Clamp01(t*3)));
-            var c=inspected.Team==BattleTeam.Ally ? new Color(.43f,1,1) : new Color(1,.43f,.4f);
+            var c=inspected.Team==BattleTeam.Ally ? FriendRing : FoeRing;
             c.a=.84f*Mathf.Clamp01(.27f+t*6)*Mathf.Clamp01((2.6f-t)*1.8f);
             echo.color=c;
         }
@@ -217,7 +266,8 @@ namespace HGW.ChallengeUI
             if (selectedSkillIndex<0 || pointed.Equals(location)) return;
             pointed=location;
             while (visibleBorders>baseBorders) borders[--visibleBorders].enabled=false;
-            selectedText.text=aimText;
+            ClearForecast();
+            aimLabel.text=aimText;
             if (!location.HasValue || !battle.CanUseSkill(selectedSkillIndex,location.Value,out _)) return;
             var aim=location.Value;
             battle.SkillFootprint(selectedSkillIndex,aim,hits,out var landing);
@@ -225,24 +275,36 @@ namespace HGW.ChallengeUI
             string result=card.ShieldAmount>0 ? $"护盾 +{card.ShieldAmount}" :
                 card.MoveDistance>0 ? "位移，不消耗普通移动" :
                 hits.Count>0 ? $"命中 {hits.Count} 枚" : "确认释放";
-            int damage=battle.BaseSkillDamage(selectedSkillIndex);
-            if (damage>0) result+=$"   基础伤害 {damage}";
+            int loss=0,shield=0;
             bool friendly=false;
             foreach (var cell in hits)
             {
-                bool ally=FindUnit(cell)?.Team==BattleTeam.Ally;
-                friendly|=ally && card.ShieldAmount==0;
-                Border(cell,ally?(card.ShieldAmount>0?Aqua:Coral):Color.white);
+                var unit=FindUnit(cell);
+                bool ally=unit?.Team==BattleTeam.Ally && card.Damage>0;
+                friendly|=ally;
+                Border(cell,ally ? new Color32(54,57,64,255) : FriendRing);
+                if (unit==null || card.Damage<=0) continue;
+                int hp=battle.PreviewHealthLoss(selectedSkillIndex,aim,unit,out int blocked);
+                loss+=hp;
+                shield+=blocked;
+                if (!badges.TryGetValue(unit,out var badge)) continue;
+                forecastUnits.Add(unit);
+                badge.label.text=blocked>0 ? $"血 -{hp}  盾 -{blocked}" : $"生命 -{hp}";
+            }
+            if (card.Damage>0)
+            {
+                result=$"命中 {hits.Count} 枚   扣血 {loss}";
+                if (shield>0) result+=$"   盾吸收 {shield}";
             }
             if (landing.HasValue)
             {
-                Border(landing.Value,Aqua);
+                Border(landing.Value,Silver);
                 result+="\n落点 "+Cell(landing.Value);
             }
             if (card.ShieldAmount>0) result+=$"   共 {hits.Count} 枚";
             if (hits.Count==0 && !landing.HasValue) Border(aim,Color.white);
-            selectedText.text=card.DisplayName+"    /    "+Cell(aim)+"\n"+result+
-                (friendly?"\n注意，会命中己方棋子！":"")+"\n\n单击确认    ·    Esc 取消";
+            aimLabel.text=card.DisplayName+"    /    "+Cell(aim)+"\n"+result+
+                (friendly?"\n注意，会命中己方棋子！":"");
         }
 
     }

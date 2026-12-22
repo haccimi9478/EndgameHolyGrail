@@ -5,7 +5,7 @@ namespace HGW.Tactical
 {
     public sealed partial class TacticalBattleState
     {
-        const int Point = 20;
+        const int Point = CouncilCards.Point;
         BattleUnitState councillor;
         public bool Council => councillor != null;
         public bool Cannon { get; private set; }
@@ -19,11 +19,13 @@ namespace HGW.Tactical
         readonly Dictionary<BattleUnitState,int> movement = new Dictionary<BattleUnitState,int>();
         readonly HashSet<BattleUnitState> boosted = new HashSet<BattleUnitState>();
 
-        public void ConfigureCouncil(int power, bool cannon = false)
+        int councilMask;
+        public void ConfigureCouncil(int power, bool cannon = false, int mask = 31)
         {
             councillor = FindUnitById("servant");
             if (!Council) throw new InvalidOperationException("Missing servant");
             councillor.DisplayName = "皮城议员";
+            councilMask = mask;
             councilPower = power;
             Cannon = cannon;
             ResetCouncilTurn();
@@ -35,8 +37,6 @@ namespace HGW.Tactical
             armor = 0;
             councillor.AttackRange = Cannon ? 4 : 1;
             Transformed = false;
-            movement.Clear();
-            boosted.Clear();
             played.Clear();
             DealCouncil();
         }
@@ -51,7 +51,9 @@ namespace HGW.Tactical
             while(old<skills.Count && CouncilCards.Print(skills[old].Definition)>0) old++;
             skills.RemoveRange(0,old);
             int index=0;
-            foreach (int n in CouncilCards.Active(Cannon)) AddFace(n);
+            int pair=0;
+            foreach (int n in CouncilCards.Active(Cannon))
+                if ((councilMask & (1<<pair++))!=0) AddFace(n);
             if (councilPower >= 12) AddFace(13);
 
             void AddFace(int n)
@@ -71,7 +73,7 @@ namespace HGW.Tactical
 
         // Use the same path check for the board highlight and the actual move.
         public bool CanMoveAlly(BattleUnitState unit, GridPosition end) =>
-            unit!=null && unit.Team==BattleTeam.Ally && unit.IsAlive &&
+            CanCommand(unit) &&
             DeploymentComplete && !IsFinished && AllyMoveCost(unit,end) >= 0;
 
         int AllyMoveCost(BattleUnitState unit, GridPosition end)
@@ -139,8 +141,9 @@ namespace HGW.Tactical
             movement[councillor] = BonusMove(councillor)+1;
         }
 
-        int ExtraDamage(bool gate) => Point * ((Charged ? 1 : 0) + (Cannon ? (Overload ? 1 : 0) + (gate ? 1 : 0) : hammerPrimed ? 1 : 0));
-        int Pierce => Point * ((Charged ? 1 : 0) + (Cannon && cannonPrimed ? 1 : 0));
+        int ExtraDamage(bool cannon,bool gate,bool charged,bool skill=true) => Point * ((charged ? 1 : 0) +
+            (cannon ? (skill && Overload ? 1 : 0) + (gate ? 1 : 0) : hammerPrimed ? 1 : 0));
+        int Pierce(bool cannon,bool charged) => Point * ((charged ? 1 : 0) + (cannon && cannonPrimed ? 1 : 0));
 
         void AfterHits(int hits)
         {
@@ -154,7 +157,7 @@ namespace HGW.Tactical
         bool CouncilAttack(BattleUnitState unit,BattleUnitState target)
         {
             bool gate = Cannon && Through(unit.Position,target.Position);
-            if (!unit.IsAlive || !unit.TryAttack(target,ExtraDamage(gate),Pierce,gate ? 2 : 0)) return false;
+            if (!unit.IsAlive || !unit.TryAttack(target,ExtraDamage(Cannon,gate,Charged,false),Pierce(Cannon,Charged),gate ? 2 : 0)) return false;
             AfterHits(1);
             return true;
         }
@@ -195,17 +198,7 @@ namespace HGW.Tactical
             return list;
         }
 
-        public int BaseSkillDamage(int slot)
-        {
-            var card=skills[slot].Definition;
-            return CouncilCards.Print(card) switch
-            {
-                1 or 2 or 3 or 5 or 8 or 9 or 10 => Point,
-                11 => 2*Point,
-                13 => 3*Point,
-                _ => card.Damage
-            };
-        }
+        public int BaseSkillDamage(int slot) => skills[slot].Definition.Damage;
 
         // Range is geometric. Only CanUseSkill can confirm an occupied target.
         public bool InAttackArea(int slot, GridPosition aim)
@@ -236,9 +229,9 @@ namespace HGW.Tactical
 
         public bool CouncilTarget(int slot, GridPosition aim)
         {
-            if (!Council || !councillor.IsAlive || !DeploymentComplete || IsFinished ||
+            if (!Council || !CanCommand(councillor) ||
                 slot < 0 || slot >= skills.Count || !skills[slot].IsReady ||
-                !IsInsideBoard(aim) || SkillCardsUsedThisRound >= MaxSkillCardsPerRound) return false;
+                !IsInsideBoard(aim) || SkillCardsUsedThisTurn >= MaxSkillCardsPerTurn) return false;
             var from = councillor.Position;
             int distance = from.ManhattanDistance(aim);
             var unit = FindUnit(aim);
@@ -282,7 +275,7 @@ namespace HGW.Tactical
                 foreach (var u in enemies)
                     if (u.IsAlive && u.Position.ManhattanDistance(aim)<=1) victims.Add(u.Position);
             }
-            else if (card.Target==BattleSkillTarget.Enemy) victims.Add(aim);
+            else if (card.Target==BattleSkillTarget.Enemy || card.ShieldAmount>0) victims.Add(aim);
         }
 
         void Push(BattleUnitState unit,int steps)
@@ -309,28 +302,31 @@ namespace HGW.Tactical
             int n = CouncilCards.Print(card);
             var victim = FindUnit(aim);
             var origin = councillor.Position;
+            var attack = SkillPower(slot,aim);
             int hits = 0;
-            void Hit(BattleUnitState unit,int points,bool through=false)
+            void Hit(BattleUnitState unit,bool followUp=false)
             {
-                unit.TakeDamage(Point*points + ExtraDamage(through),Pierce);
+                var impact=n==11 ? SkillPower(slot,unit.Position) : attack;
+                unit.TakeDamage(followUp ? impact.Second : impact.First,
+                    followUp ? impact.SecondPierce : impact.FirstPierce);
                 hits++;
             }
             switch (n)
             {
                 case 1:
                     councillor.Position = Landing(aim).Value;
-                    Hit(victim,1);
+                    Hit(victim);
                     Push(victim,1);
                     break;
                 case 2:
                     foreach (var unit in enemies)
-                        if (unit.IsAlive && unit.Position.ManhattanDistance(aim)<=1) Hit(unit,1,Through(origin,aim));
+                        if (unit.IsAlive && unit.Position.ManhattanDistance(aim)<=1) Hit(unit);
                     break;
-                case 3: Hit(victim,1); Push(victim,2); break;
+                case 3: Hit(victim); Push(victim,2); break;
                 case 4: Gate = aim; break;
                 case 5:
                     foreach (var unit in enemies)
-                        if (unit.IsAlive && unit.Position.ManhattanDistance(origin)==1) Hit(unit,1);
+                        if (unit.IsAlive && unit.Position.ManhattanDistance(origin)==1) Hit(unit);
                     break;
                 case 6: Charged = true; break;
                 case 8: case 11:
@@ -338,15 +334,15 @@ namespace HGW.Tactical
                     line.Reverse();
                     foreach (var unit in line)
                     {
-                        Hit(unit,Cannon?2:1,Cannon && Through(origin,unit.Position));
+                        Hit(unit);
                         Push(unit,Cannon?1:2);
                     }
                     ultimateUsed = true;
                     break;
-                case 9: AddArmor(); Hit(victim,1); cannonPrimed = true; break;
-                case 10: Hit(victim,1,Through(origin,aim)); hammerPrimed = true; break;
+                case 9: AddArmor(); Hit(victim); cannonPrimed = true; break;
+                case 10: Hit(victim); hammerPrimed = true; break;
                 case 13:
-                    Hit(victim,1,Cannon && Through(origin,aim));
+                    Hit(victim);
                     comboUsed = true;
                     break;
             }
@@ -355,13 +351,13 @@ namespace HGW.Tactical
             if (n == 13 && victim.IsAlive)
             {
                 Report(ActionKind.ComboStart,councillor,aim,card);
-                Hit(victim,2,Cannon && Through(origin,aim));
+                Hit(victim,true);
                 AfterHits(1);
                 Report(ActionKind.ComboFinish,councillor,aim,card);
             }
             else Report(ActionKind.Cast,councillor,aim,card);
             played.Add(slot);
-            SkillCardsUsedThisRound++;
+            SkillCardsUsedThisTurn++;
             DealCouncil();
             EvaluateBattleEnd();
             message = card.DisplayName + (CouncilCards.Transforms(n) ? (Cannon ? "  /  切换至炮形态" : "  /  切换至锤形态") : "") + "\n" + card.Description;

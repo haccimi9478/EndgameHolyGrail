@@ -18,12 +18,13 @@ namespace HGW.Tactical
                 return CreateSaberFinal(run);
             }
 
-            return CreateStandardBattle(run, mapEvent.Type == MapEventType.Combat ? IslandCampaign.Find(mapEvent.Id) : null);
+            return CreateStandardBattle(run, mapEvent.Type == MapEventType.Combat
+                ? mapEvent.Encounter ?? IslandCampaign.Find(mapEvent.Id) : null);
         }
 
         private static TacticalBattleState CreateStandardBattle(ChallengeRunState run, IslandCampaign.Encounter group)
         {
-            var battle = new TacticalBattleState(8, BattleScenarioType.Standard);
+            var battle = new TacticalBattleState(group?.Rounds ?? 8, BattleScenarioType.Standard);
             battle.AddUnit(new BattleUnitState(
                 "master",
                 "主角",
@@ -47,7 +48,6 @@ namespace HGW.Tactical
             if (group!=null)
             {
                 group.Deploy(battle);
-                battle.BeginDeployment();
                 return battle;
             }
 
@@ -83,7 +83,6 @@ namespace HGW.Tactical
                     1));
             }
 
-            battle.BeginDeployment();
             return battle;
         }
 
@@ -121,7 +120,6 @@ namespace HGW.Tactical
                 false,
                 2,
                 true));
-            battle.BeginDeployment();
             return battle;
         }
 
@@ -217,7 +215,6 @@ namespace HGW.Tactical
             battle.AddCover(new GridPosition(3, 3));
             battle.AddCover(new GridPosition(3, 6));
             battle.AddCover(new GridPosition(3, 7));
-            battle.BeginDeployment();
             return battle;
         }
     }
